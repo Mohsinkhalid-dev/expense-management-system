@@ -1,0 +1,124 @@
+# TODO — Expense Management System
+
+Legend: `[x]` Done · `[ ]` To Do · `[~]` In progress
+
+## Phase 0 — Foundation
+- [x] Create project folder and plan docs (PLAN, ARCHITECTURE, TODO)
+- [x] Scaffold Next.js + TypeScript + Tailwind v4 + shadcn/ui
+- [x] Supabase clients (server / browser / middleware) and auth guard
+- [x] Drizzle schema, migration SQL, storage setup SQL
+- [x] Login / sign-up page and profile + category seeding
+- [x] App shell: sidebar (desktop), bottom nav (mobile), page header
+- [x] Shared components: ResponsiveDialog, ResponsiveTable, StatusBadge, MoneyInput, DatePicker, MonthPicker, EmptyState, BankLogo, ConfirmDialog
+- [x] Helpers: money, dates (Asia/Karachi), status derivation, banks registry
+
+## Phase 1 — Income & Expenses
+- [x] Income list + add/edit/delete + monthly summary
+- [x] Expenses page with Food / Travel / Fuel / Other tabs, daily entries, monthly totals
+
+## Phase 2 — Bills (Rent, Internet, Mobile)
+- [x] Backend (queries + actions) done; UI done
+- [x] Bills CRUD with provider, billing date, due date, status
+- [x] Mark paid / unpaid (creates / removes expense transaction)
+- [x] Copy recurring bills to next month
+
+## Phase 3 — Credit Cards
+- [x] Backend (queries + actions + document upload/preview route) done; UI done
+- [x] Cards CRUD with bank select + automatic logo + fallback
+- [x] Card details page: limit utilisation, statements, payments, documents
+- [x] Statement upload (PDF ≤ 10 MB) to Supabase Storage + eye-icon preview modal
+- [x] Record payment (bank transfer / market with 1–5% fee) → outstanding auto-update, statement status
+
+## Phase 4 — Loans & EMI
+- [x] Backend (queries + actions + schedule generation) done; UI done
+- [x] Loans CRUD (bank / personal), installment schedule generation
+- [x] Mark installment paid → remaining balance, auto-close when finished
+
+## Phase 5 — Committee
+- [x] Backend (queries + actions + period generation) done; UI done
+- [x] Committee CRUD (default contribution PKR 30,000, editable)
+- [x] Monthly payment rows, mark paid, totals paid / remaining
+
+## Phase 6 — Savings
+- [x] Backend (queries + actions) done; UI done
+- [x] Goals CRUD, contributions (deposit / withdrawal), progress bars
+
+## Phase 7 — Dashboard
+- [x] KPI tiles: income, expenses, remaining, card outstanding, savings
+- [x] Upcoming card due dates, loan installments, rent & recurring
+- [x] Paid / unpaid / overdue summary
+- [x] Expense breakdown donut + daily trend chart
+- [x] Month / year filter with history
+
+## Phase 8 — Reminders & Settings
+- [x] Settings page: profile, reminder days, email toggle, Telegram chat id
+- [x] Cron route `/api/cron/reminders` + `vercel.json`
+- [x] Email (Resend) and Telegram senders, in-app reminders panel
+
+## Phase 9 — QA & Review
+- [x] Test harness: vitest + embedded PostgreSQL, 38 unit/integration tests covering bills, cards, loans, committees, savings, dashboard, user isolation (all passing)
+- [x] Offline dev mode: `scripts/local-db.ts --seed` + `LOCAL_DEV_USER_ID` bypass (non-production only)
+- [x] UI QA at 380 / 390 / 768 / 1024 / 1440 (light + dark) — `docs/QA-UI.md`: Critical #1 and Majors #2–#9 fixed (see bugs #25–#32); spec-fidelity minors #10–#28 partly fixed (#13, #15, #23, #24), rest deferred as v1 trade-offs
+- [x] Functional QA of all calculations and flows — `docs/QA-FUNCTIONAL.md`: 112 pass, 3 fail, 6 not testable locally (Supabase Storage); failures fixed (see bugs #18–#24)
+- [x] Code review (quality, security) — `docs/CODE-REVIEW.md`; Critical #1, Major #2–#4 and Minors #5–#7, #9–#11, #13–#17, #21, #23–#28, #30–#35 fixed; #8 (editable outstanding balance on card edit), #12, #18–#20, #22, #29 and nits accepted/deferred
+- [x] Lead QA gate — `docs/QA-RELEASE-GATE.md`: **APPROVED WITH CONDITIONS** (no Critical/Major open; PDF upload, email, Telegram and cron need the owner's first live deployment to verify)
+
+## Post-release improvements (owner requests)
+- [x] Reminders bell: "Clear all" + per-item dismiss, per-day localStorage persistence (hides the notification only; underlying unpaid record is untouched)
+- [x] Settings → Appearance: System / Light / Dark theme toggle, persisted per device, applied via a blocking pre-paint script (no flash); `data-theme` attribute replaces the OS-only `prefers-color-scheme` media query in `globals.css`
+- [x] Removed Telegram as a reminder channel (owner request): `sendTelegram`/`digestTelegram`, the `TELEGRAM_BOT_TOKEN` env var, the `telegramChatId` profile setting and its Settings-page field are all gone; the cron digest and reminders panel are email + in-app only now
+- [x] Local dev bypass: `/login` is now reachable while `LOCAL_DEV_USER_ID` is set (only `/` still auto-redirects to `/dashboard`), so the real sign-in/sign-up screen can be previewed offline
+- [x] Login page decorative glow was nearly invisible in light mode (translucent colour blobs over a near-white background); boosted light-mode opacity with `dark:` overrides so dark mode keeps its original, already-tuned values
+- [x] Switched the app font from Geist to Inter (`src/app/layout.tsx`); same `--font-sans` variable, so no other token or component changed
+- [x] Login/auth UI: leading icons on every field (name/email via `IconInput`, lock via `PasswordInput`), a show/hide eye toggle on every password field, entrance animation + decorative glow background on `/login`, tab-switch and alert fade-in
+- [x] Login validation: "Forgot password?" two-step flow (email → 6-digit OTP via `supabase.auth.verifyOtp(..., type: "recovery")` → new password via `updateUser`); sign-up now detects an already-registered email (`identities.length === 0` signal) and shows a clear error instead of a misleading "check your inbox". ~~**Owner action required**: add `{{ .Token }}` to the Supabase "Reset Password" email template~~ — superseded, see bug #38: this OTP flow was reverted to link-based and needs no template edit.
+
+## Phase 10 — Release prep
+- [x] README with setup, env vars, free-tier limits, Vercel steps, offline mode
+- [x] `git init` done (branch `main`, no commits — the owner makes the first commit)
+
+## Bugs & Fixes
+| 41 | Owner request (follow-up to #40) | Dashboard still felt slow after the driver swap. Measured on a throwaway copy of the project (dev server with the local auth bypass as the owner, real DB): `/dashboard` 6.7s on the first visit after a restart (4.5s Turbopack cold compile + 2.1s opening 10 pooler connections), 0.64–0.76s warm, 1.4s again after 2 idle minutes; the browser also downloads ~7.6 MB of unminified dev JS (recharts alone 447 KB in prod). A 6-lens multi-agent audit (server waterfall, auth/middleware, client bundle, dev-mode/compile, streaming, DB/infra) with adversarial verification found: `npm run dev:clean` (`rm -rf .next`) wiped Turbopack's persistent dev cache on every start; the pool was always cold at login (nothing on /login touches the DB) and went cold after 2 min; the (app) layout ran profile → 4 reminder counts serially; the page ran `ensureCommitteePeriods` serially before a 22-statement, 3-deep fan-out squeezed through 10 connections; recharts loaded eagerly; each server bundle fetched the JWKS on first use / every 10 min; Vercel's default `iad1` region would add ~230ms per query to the Singapore DB | Fixed: `src/instrumentation.ts` + `/login` page + `signIn` pre-warm the pool (`warmPool()`), pool `max` 15, idle 10 min, `keepAlive`, `query_timeout` 15s, `error` listener; `getShellData()` (profile + bell counts, reminderDays read in SQL) replaces two layout hops; `getDashboardData` is now 10 single-depth statements in one wave via per-table "window" queries (`listBillsWindow`/`listStatementsWindow`/`listInstallmentsWindow`/`listCommitteePaymentsWindow`), single-statement `getCommitteesSummary`/`getSavingsSummary`, totals derived from the daily rows, bills join the parent category instead of a second query, statements join the card instead of a second query; `ensureCommitteePeriods` runs concurrently (only the committee query waits on it); charts lazy-load through `ChartsRow` (`next/dynamic`, ssr:false); `SUPABASE_JWKS` env hands the public keys to `getClaims()` (offline verification); `vercel.json` pins `regions: ["sin1"]`; sign-in button shows "Signing in…" / "Opening your dashboard…"; `clean`/`dev:clean` now wipe only `.next/dev`. Measured after: `/dashboard` 0.68s first visit after restart (compile replayed from cache), **0.33–0.37s warm** (app code ~330ms incl. dev SSR), other routes 0.26–0.39s. Tests 47/47 (new `getShellData` assertion), tsc/eslint/build clean. Not done (optional): self-host Inter via `next/font/local` (dev-only, after a cache wipe), server-side `redirect()` inside `signIn` (~1 browser round trip in prod), TLS to the pooler (security, not speed) |
+| 40 | Owner request (follow-up to #39) | Login → dashboard was *still* slow, sometimes minutes. Reproduced outside Next with the real query functions: a trivial `count(*)` on an empty table died with `canceling statement due to statement timeout` (the `postgres` role has `statement_timeout = 2min`), and `pg_stat_activity` showed the owner's dev-server dashboard query sitting `active` / `ClientRead` for 3½ minutes — a backend stuck mid-protocol behind the Supavisor **transaction** pooler (6543). Cause: `postgres-js` in the `prepare: false` mode that pooler requires sends Parse+Describe, waits, then Bind+Execute — two round trips per parameterized query (~200ms vs ~100ms for `select 1`), and that split occasionally wedges a pooled backend until the timeout. Same stall explains the earlier 2.7-minute `/dashboard` in the dev log | Fixed: swapped the driver to `pg` (node-postgres) via `drizzle-orm/node-postgres` (`src/lib/db/index.ts`); one round trip per query, no hangs. Measured through the pooler from the owner's machine: profile/reminders/committee ~100ms each (were ~200ms), `getDashboardData` ~310–410ms (was ~610ms+), all layout+page work in parallel ~420ms. `postgres` kept as a devDependency (tests' embedded-Postgres bootstrap only). Verified: tsc, eslint, vitest 47/47, `next build`. Dev server must be restarted after pulling this (the pool is cached on `globalThis` across HMR) |
+| 39 | Owner request | Sign-in felt very slow. Measured from the owner's machine: ~100ms per Postgres round trip and ~150–300ms per Supabase Auth API call (project is in ap-southeast-1). One login was paying for: an Auth-server `getUser()` in the middleware **and** another in the RSC render on every request; `router.replace` + `router.refresh()` after sign-in fetching the dashboard twice; a 3-connection pool serialising the dashboard's ~20 parallel queries into batches of three; idle connections dropped after 20s so the next navigation paid a ~0.5s TLS reconnect; and a redundant `ensureProfile` existence lookup before `getProfile` on every navigation | Fixed: middleware and `getUser()` now use `supabase.auth.getClaims()` (the project uses ES256 signing keys, so the JWT is verified locally against the globally cached JWKS — zero Auth round trips per request; auth-js falls back to `getUser()` on its own for HS256 projects); dropped the redundant `router.refresh()` after sign-in / sign-up / reset-password; pool `max` 3→10, `idle_timeout` 20s→120s; layout reads the profile first and only calls `ensureProfile` when it is missing. Unauthenticated middleware redirect measured at ~6ms. Note for the owner: `next dev` still compiles each route on first visit — judge real speed with `npm run build && npm start` |
+| 38 | Owner request | #37's OTP screens turned out to need Custom SMTP just to edit the Supabase email templates (`{{ .Token }}` is locked behind it on the default/free email sender) — confirmed live via the dashboard's "Set up custom SMTP to edit the source" tooltip. Resend's free tier only delivers to the account owner's own address until a domain is verified, and a `*.vercel.app` domain can't be used for that verification, so Custom SMTP wasn't a free-tier fit for this app. **Owner decision ("Option A"): drop OTP, keep link-based confirmation/reset** | Reverted: removed `confirmSignUp`/`resendSignUpCode`/OTP `confirmPasswordReset`/`resendPasswordResetCode` and their schemas/screens (`SignUpConfirmForm`, `ForgotPasswordConfirmForm`, `ConfirmFooter`). Sign-up confirmation already worked via `/auth/callback` (unchanged). Built the previously-missing piece: `/reset-password` page + `ResetPasswordForm` (listens for Supabase's `PASSWORD_RECOVERY` auth event, then `updateUser({password})`), and added it to the middleware's public paths so the emailed link can actually reach it while signed out. Zero Resend/Custom-SMTP/domain requirement either way. Verified: `tsc --noEmit`, `eslint`, `vitest` (47/47), `next build` all clean |
+| 37 | Owner request | Sign-up confirmation used a magic link; wanted an 8-digit OTP screen (same UI pattern for both sign-up and forgot-password) | Added: `confirmSignUp`/`resendSignUpCode` actions (`verifyOtp(type:"signup")`), new `SignUpConfirmForm` screen, OTP length raised to 8 digits everywhere, resend made inline on both confirm screens. **Needs two manual Supabase dashboard changes to actually work** — see README: (1) add `{{ .Token }}` to the "Confirm signup" and "Reset Password" email templates, (2) set "Email OTP Length" to 8. **Reverted by #38.** |
+| 36 | Real first sign-up | `ensureProfile`/`seedUserData` did ~22 sequential awaited inserts (one per category) inside one transaction. Fast against the local embedded Postgres, but against a real Supabase connection the round-trip latency added up and the first-ever real sign-up (Mohsin Khalid, 2026-11-29) hit "An unexpected response was received from the server" on `/dashboard`, leaving `profiles`/`categories` empty (rolled back). | Fixed: batched into one multi-row parent insert + one multi-row child insert (≤4 round trips total, down from ~22). Manually recovered the affected account (profile + 30 categories inserted directly); verified against both pooler modes and the full test suite (47/47) |
+| # | Reported by | Issue | Status |
+|---|---|---|---|
+| 1 | Smoke test | Dashboard 500: `listInstallmentsForPeriod` used day 31 as month end (invalid for 30-day months) | Fixed (uses `monthRange`) |
+| 2 | Smoke test | Next 16 Cache Components rejected `new Date()` during prerender | Fixed (`cacheComponents: false`; app is fully dynamic) |
+| 3 | Smoke test | Inline theme `<script>` triggered a React warning | Fixed (dark mode via `prefers-color-scheme` CSS only) |
+| 4 | Loans agent | First installment did not roll to next month when the day had already passed (US5.1 AC3) | Fixed in `buildSchedule` + preview |
+| 5 | Bills agent | No server rule for billing date ≤ due date | Fixed (`billInputSchema.refine`) |
+| 6 | Tests | zod 4 unions with `undefined` made optional fields required when omitted | Fixed (`.optional()`) |
+| 8 | Credit-cards agent | `utilisationPct` was capped at 100 (US4.2 AC2 wants the real value) | Fixed (uncapped; bars clamp visually) |
+| 9 | Smoke test | `/income` 500: server page called a helper exported from a client module | Fixed (`src/lib/category-options.ts`) |
+| 10 | Build | `next build` failed without `DATABASE_URL` (db module threw at import) | Fixed (lazy connection) |
+| 11 | Code review | `ensureCommitteePeriods` was a public Server Action without auth (cross-user insert) | Fixed (moved to `src/lib/committees/periods.ts`, server-only) |
+| 12 | Code review | `buildSchedule` exported as a Server Action (unbounded row allocation) | Fixed (pure helper `src/lib/loans/schedule.ts`, max 600) |
+| 13 | Code review | Open redirect via `?next=//host` after login | Fixed (`safeRedirectPath`) |
+| 14 | Code review | `updateLoan` renumbered from paid count, colliding after out-of-order payments | Fixed (from max paid number) + test |
+| 15 | Code review | Zero-due statement flipped to unpaid on edit; editing an old statement overwrote the current balance; lock-order deadlock risk | Fixed + tests |
+| 16 | Code review | `deleteCategory` gave a generic error for bill/child FKs | Fixed (specific messages) + test |
+| 17 | Code review | Missing security headers, dialog forms reset on every re-render, N+1 page queries, inline money formatting | Fixed |
+| 18 | Functional QA (Major) | "Other income" accepted without a description (US1.1 AC2) | Fixed (server rule + form hint) |
+| 19 | Functional QA | Food tab had no per-day grouping / daily subtotal (US2.1 AC2) | Fixed (`groupByDate` list) |
+| 20 | Functional QA | Three synchronous submit clicks created three rows | Fixed (`SubmitButton` re-entry lock) |
+| 21 | Functional QA | Payment-created expenses were not visible in any Expenses tab (CC4 AC3) | Fixed (read-only Payments tab with source links) |
+| 22 | Functional QA | Market fee % not editable per payment (US4.6 AC2) | Fixed (optional override 1–5%) |
+| 23 | Functional QA | Inactive card's overdue statement still counted on the dashboard | Fixed (inactive cards excluded from due lists) |
+| 24 | Functional QA | Committee Mark paid had no amount field (US6.2 AC3) | Fixed |
+| — | Functional QA (decisions) | Month-end bills copy to the next month-end (30 Nov → 31 Dec); loan terms stay editable after a paid installment (unpaid tail regenerates); reminder days accept 0–30; streamed 404 pages respond 200 | Accepted as designed; documented |
+| 25 | UI QA (Critical) | 768–1023 px: 240 px sidebar squeezed the content; page title collapsed and header actions overflowed | Fixed (64 px icon rail at `md`, full sidebar at `lg`; header wraps) |
+| 26 | UI QA | Dashboard KPI values clipped at 1024 px | Fixed (3 columns at `md`, 5 at `xl`) |
+| 27 | UI QA | Donut legend overflowed its card at 1024 px | Fixed (charts stack below `xl`; legend `min-w-0`) |
+| 28 | UI QA | Focus ring translucent (≈1.9:1) on buttons/inputs/selects/tabs | Fixed (opaque 2 px ring + offset in the shadcn primitives) |
+| 29 | UI QA | Charts had no accessible name / table alternative | Fixed (`role=img` + aria-label, "View as table") |
+| 30 | UI QA | Bank logo stayed a broken image when the first source failed before hydration | Fixed (ref check on mount advances the fallback chain) |
+| 31 | UI QA | Touch targets under 44 px on coarse pointers (icon buttons, options, small links) | Fixed (coarse-pointer min sizes; `.touch-link` for small links) |
+| 32 | UI QA | Card/loan tiles "not links" | Not a defect: tiles use a stretched link (`after:absolute inset-0`); the measured 20 px box is the text node only |
+| 33 | UI regression (Major) | Mobile page header grew to 224 px (basis applied in column layout) | Fixed (`md:basis-56`) |
+| 34 | UI regression (Major) | KPI values clipped at 1280 px with 5 columns | Fixed (5 columns only from 1536 px) |
+| 35 | UI regression | Focus ring 3 px on primitives; status card amounts truncated at 1024; tab/link-button touch sizes; bank-logo 404 probes | Fixed (ring-2 everywhere; wrapping status items; coarse-pointer rule covers `data-slot=button`; local logos only when `NEXT_PUBLIC_LOCAL_BANK_LOGOS` lists them) |
+| 7 | Tests | Copying a month-end bill (30 Nov) landed on 30 Dec instead of 31 Dec | Fixed (`dayOfMonthOrEnd`) |

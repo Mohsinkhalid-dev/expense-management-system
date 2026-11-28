@@ -50,9 +50,10 @@ Prerequisites: Node.js **20 or newer** (`engines` in `package.json`), npm, a fre
    ```bash
    npm install
    ```
-2. **Create a Supabase project.** Region: choose **`ap-south-1` (Mumbai)** so it pairs with Vercel's
-   `bom1` function region later. Moving a project between regions later is a manual export/import, so
-   pick once. Note the database password you set.
+2. **Create a Supabase project.** Pick a region close to you (the owner's project is in
+   `ap-southeast-1`, Singapore) and keep Vercel's function region in the same place — `vercel.json`
+   pins `sin1`. Moving a project between regions later is a manual export/import, so pick once. Note
+   the database password you set.
 3. **Create `.env.local`** from the template and fill in the values.
    ```bash
    cp .env.example .env.local
@@ -129,14 +130,23 @@ curl -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/reminders?force=
 
 ## Deploy to Vercel
 
-1. Push the repo to GitHub and **Import** it in Vercel (framework auto-detected as Next.js).
-2. Add every variable from `.env.local` under Project → Settings → Environment Variables, with
-   `NEXT_PUBLIC_APP_URL` set to the production URL (`https://<project>.vercel.app`).
-3. Settings → Functions → **Function Region: `bom1` (Mumbai)** to sit next to the `ap-south-1` database.
+1. Push the repo to GitHub and **Import** it in Vercel (framework auto-detected as Next.js; leave Root
+   Directory at the default — the repo root is the app).
+2. **Before the first deploy**, add the variables under Project → Settings → Environment Variables:
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `DATABASE_URL`, `SUPABASE_JWKS`,
+   `CRON_SECRET`, `REMINDER_EMAIL_FROM`, and `NEXT_PUBLIC_APP_URL` set to the production URL
+   (`https://<project>.vercel.app`). The form accepts a pasted multi-line `.env` block. Without the
+   two `NEXT_PUBLIC_SUPABASE_*` values every page answers **503 "Server is not configured"**, and
+   `GET /api/health` reports which names are missing (booleans only) and whether the database answers —
+   check it after every deploy.
+3. `vercel.json` pins the function region to `sin1` (Singapore) next to the `ap-southeast-1` database;
+   change both together if you ever recreate the Supabase project elsewhere.
 4. Deploy. `vercel.json` is picked up automatically and the cron job appears under Settings → Cron Jobs.
    Hobby cron may run up to an hour late; the route is idempotent per day so that is harmless.
 5. After the first deploy, go back to Supabase → Authentication → URL Configuration: set **Site URL** to
-   the production URL and add `https://<project>.vercel.app/auth/callback` to **Redirect URLs**.
+   the production URL and add both `https://<project>.vercel.app/auth/callback` and
+   `https://<project>.vercel.app/reset-password` to **Redirect URLs**. Changing env variables later needs
+   a **Redeploy** (Deployments → ⋯ → Redeploy) because `NEXT_PUBLIC_*` values are inlined at build time.
 6. Before trusting the credit-card module in production, upload a ~9 MB synthetic PDF on the deployed
    site once — the 4.5 MB body limit only bites on Vercel, not locally.
 

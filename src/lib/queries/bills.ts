@@ -7,7 +7,6 @@ import { bills, categories } from "@/lib/db/schema";
 import { overdueWhere, statusRankSql, sumMoney, upcomingWhere } from "@/lib/db/filters";
 import { addDaysISO, todayISO, type Period } from "@/lib/dates";
 import { deriveStatus, type DerivedStatus, type StatusSummary, emptySummary, addToSummary } from "@/lib/status";
-import { BILL_CATEGORY_SLUGS } from "@/lib/categories";
 
 export type BillDto = {
   id: string;
@@ -58,7 +57,8 @@ function toDtos(rows: Row[], today: string): BillDto[] {
     categoryName,
     categorySlug,
     categoryColor,
-    groupName: groupName ?? null,
+    // A bill filed directly under Rent / Internet & Mobile belongs to that group.
+    groupName: groupName ?? categoryName,
     title: b.title,
     provider: b.provider,
     amount: b.amount,
@@ -175,17 +175,24 @@ export async function getLatestBillPeriod(userId: string): Promise<Period | null
   return row ?? null;
 }
 
-/** Categories the Bills page can use (Hostel Rent, House Rent, Home Internet, Mobile Package + custom children). */
+const BILL_GROUP_SLUGS = ["rent", "utilities"] as const;
+
+/**
+ * Categories the Bills page can use: every sub-category of Rent / Internet & Mobile (system ones
+ * like Hostel Rent and custom ones alike), and a group itself when it has no sub-categories.
+ */
 export async function listBillCategories(userId: string) {
   const rows = await db
     .select({ id: categories.id, name: categories.name, slug: categories.slug, parentId: categories.parentId, color: categories.color })
     .from(categories)
-    .where(and(eq(categories.userId, userId), inArray(categories.slug, [...BILL_CATEGORY_SLUGS])))
-    .orderBy(asc(categories.sortOrder));
-  const parentIds = [...new Set(rows.map((r) => r.parentId).filter((x): x is string => Boolean(x)))];
-  const parents = parentIds.length
-    ? await db.select({ id: categories.id, name: categories.name }).from(categories).where(inArray(categories.id, parentIds))
-    : [];
-  const parentName = new Map(parents.map((p) => [p.id, p.name]));
-  return rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, color: r.color, group: r.parentId ? parentName.get(r.parentId) : undefined }));
+    .where(and(eq(categories.userId, userId), eq(categories.kind, "expense")))
+    .orderBy(asc(categories.sortOrder), asc(categories.name));
+  const groups = rows.filter((r) => (BILL_GROUP_SLUGS as readonly string[]).includes(r.slug));
+  const options: { id: string; name: string; slug: string; color: string | null; group?: string }[] = [];
+  for (const g of groups) {
+    const children = rows.filter((r) => r.parentId === g.id);
+    if (children.length === 0) options.push({ id: g.id, name: g.name, slug: g.slug, color: g.color });
+    else for (const c of children) options.push({ id: c.id, name: c.name, slug: c.slug, color: c.color, group: g.name });
+  }
+  return options;
 }

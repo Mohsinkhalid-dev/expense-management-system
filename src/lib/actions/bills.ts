@@ -22,6 +22,8 @@ async function assertBillCategory(userId: string, categoryId: string) {
   });
   if (!cat) return false;
   if ((BILL_CATEGORY_SLUGS as readonly string[]).includes(cat.slug)) return true;
+  // The Rent / Internet & Mobile groups themselves are valid when they have no sub-categories.
+  if (cat.slug === "rent" || cat.slug === "utilities") return true;
   // Custom child categories under Rent / Internet & Mobile are allowed too.
   if (cat.parentId) {
     const parent = await db.query.categories.findFirst({ where: eq(categories.id, cat.parentId), columns: { slug: true } });

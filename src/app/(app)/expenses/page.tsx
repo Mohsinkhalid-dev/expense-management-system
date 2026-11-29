@@ -49,7 +49,12 @@ export default async function ExpensesPage({
     getMonthlyTotals(user.id, period),
   ]);
 
-  const options: CategoryOption[] = (parent?.children ?? []).map((c) => ({ id: c.id, name: c.name }));
+  // A tab with no sub-categories still accepts entries: they are filed under the group itself.
+  const options: CategoryOption[] = parent
+    ? parent.children.length
+      ? parent.children.map((c) => ({ id: c.id, name: c.name }))
+      : [{ id: parent.id, name: parent.name }]
+    : [];
   const tabTotal = rows.reduce((s, r) => s + r.amount, 0);
   const tabName = isPayments ? "Payments" : (parent?.name ?? "Category");
 

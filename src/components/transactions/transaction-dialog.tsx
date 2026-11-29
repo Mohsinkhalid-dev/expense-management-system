@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -100,12 +101,23 @@ export function TransactionDialog({
           <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <SubmitButton form="transaction-form" pending={pending} className="flex-1 sm:flex-none">
-            {isEdit ? "Save changes" : "Add"}
-          </SubmitButton>
+          {options.length > 0 ? (
+            <SubmitButton form="transaction-form" pending={pending} className="flex-1 sm:flex-none">
+              {isEdit ? "Save changes" : "Add"}
+            </SubmitButton>
+          ) : null}
         </div>
       }
     >
+      {options.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          There is no {type} category yet. Create one under{" "}
+          <Link href="/settings" className="font-medium text-link hover:underline" onClick={() => onOpenChange(false)}>
+            Settings → Categories
+          </Link>{" "}
+          and come back.
+        </p>
+      ) : (
       <Form {...form}>
         <form id="transaction-form" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
           <FormField
@@ -205,6 +217,7 @@ export function TransactionDialog({
           />
         </form>
       </Form>
+      )}
     </ResponsiveDialog>
   );
 }

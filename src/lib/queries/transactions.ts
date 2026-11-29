@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import { categories, transactions } from "@/lib/db/schema";
@@ -109,7 +109,8 @@ function buildWhere(userId: string, f: TransactionFilters) {
       sql`(${transactions.categoryId} in ${f.categoryIds} or ${categories.parentId} in ${f.categoryIds})`,
     );
   }
-  if (f.parentSlug) conditions.push(eq(parentCategories.slug, f.parentSlug));
+  // Entries filed directly under the group (a tab with no sub-categories) belong to the tab too.
+  if (f.parentSlug) conditions.push(or(eq(parentCategories.slug, f.parentSlug), eq(categories.slug, f.parentSlug))!);
   if (f.sourced === true) conditions.push(isNotNull(transactions.sourceType));
   if (f.sourced === false) conditions.push(isNull(transactions.sourceType));
   return and(...conditions);

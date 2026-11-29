@@ -19,7 +19,7 @@ export function AddTransactionButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={options.length === 0}>
+      <Button onClick={() => setOpen(true)}>
         <Plus className="size-4" aria-hidden />
         {label ?? (type === "income" ? "Add income" : "Add expense")}
       </Button>

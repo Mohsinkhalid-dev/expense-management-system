@@ -212,9 +212,13 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  /* Opaque 2px focus ring (≥ 3:1) instead of shadcn's translucent 3px ring */
-  :where(button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="option"], [tabindex]):focus-visible {
+  /* Opaque 2px focus ring (≥ 3:1) for keyboard navigation on controls */
+  :where(button, a, [role="button"], [role="menuitem"], [role="option"], [tabindex]):focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  /* Text fields signal focus with their border only (owner request: no halo around inputs) */
+  :where(input, select, textarea, [data-slot="select-trigger"]):focus-visible {
+    @apply outline-none ring-0 border-ring;
   }
   /* Money, dates and axis ticks always use tabular figures */
   .tabular-nums {

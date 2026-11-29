@@ -82,6 +82,8 @@ Legend: `[x]` Done · `[ ]` To Do · `[~]` In progress
 - [x] Motion polish: login backdrop of slowly drifting finance icons (`LoginBackdrop`, `float` keyframes, frozen under reduced motion), login card animates its height when switching Sign in / Create account / Forgot password (`AnimatedHeight`), sidebar collapse fades and shrinks the nav labels instead of popping
 - [x] Deployed 2026-11-29: `drizzle/0001_tough_rattler.sql` applied to production (credit-card and loan columns, `advance_amount`, `activity_logs`, `payment_alerts`) and the owner's Food sub-categories inserted before the push
 
+- [x] Production QA (2026-11-29, QA account, all tabs): expense, income, bill + mark paid, card + statement + market-agent payment, bank loan + installment + early settlement, friend loan + payment, committee + contribution, savings goal + deposit, profile/theme/reminder settings, per-payment alert, activity log, cron. One defect found and fixed: the reminders bell cached its first fetch for the whole session, so an item paid afterwards still showed as overdue until reload (now refetches on every open)
+
 ## Phase 10 — Release prep
 - [x] README with setup, env vars, free-tier limits, Vercel steps, offline mode
 - [x] `git init` done (branch `main`, no commits — the owner makes the first commit)

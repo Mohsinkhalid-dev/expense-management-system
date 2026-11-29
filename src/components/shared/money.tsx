@@ -6,6 +6,7 @@ export function Money({
   signed = false,
   compact = false,
   tone = "auto",
+  owed = false,
   className,
 }: {
   value: number | null | undefined;
@@ -13,9 +14,13 @@ export function Money({
   compact?: boolean;
   /** auto: negative → red, positive with signed → green; neutral: inherit colour. */
   tone?: "auto" | "neutral" | "positive" | "negative";
+  /** Money the user owes (card outstanding): shown as a negative, red amount; zero stays plain. */
+  owed?: boolean;
   className?: string;
 }) {
-  const n = Number(value ?? 0);
+  const raw = Number(value ?? 0);
+  const n = owed && raw > 0 ? -raw : raw;
+  if (owed && raw > 0) tone = "negative";
   const toneClass =
     tone === "neutral"
       ? ""

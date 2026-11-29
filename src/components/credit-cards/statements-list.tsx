@@ -18,7 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { StatementDialog } from "./statement-dialog";
 import { PdfPreviewDialog, type PreviewDocument } from "./pdf-preview-dialog";
 import { UploadStatementButton } from "./upload-statement-button";
-import { periodShort } from "./format";
+import { periodShort, statementBadge } from "./format";
 
 export function StatementsList({ card, statements, today }: { card: CardDto; statements: StatementDto[]; today: string }) {
   const router = useRouter();
@@ -78,7 +78,7 @@ export function StatementsList({ card, statements, today }: { card: CardDto; sta
         <Money value={s.remaining} tone={s.derivedStatus === "overdue" && s.remaining > 0 ? "negative" : "neutral"} className="font-medium" />
       ),
     },
-    { key: "status", header: "Status", cell: (s) => <StatusBadge status={s.derivedStatus} /> },
+    { key: "status", header: "Status", cell: (s) => <StatusBadge status={statementBadge(s)} /> },
     {
       key: "pdf",
       header: "PDF",
@@ -126,7 +126,7 @@ export function StatementsList({ card, statements, today }: { card: CardDto; sta
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <Money value={s.totalDue} tone="neutral" className="text-base font-semibold" />
-                <StatusBadge status={s.derivedStatus} size="sm" />
+                <StatusBadge status={statementBadge(s)} size="sm" />
               </div>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">

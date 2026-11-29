@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { warmPool } from "@/lib/db";
+import { requireUserId } from "@/lib/auth";
+import { logActivity } from "@/lib/activity-log";
 import {
   requestPasswordResetSchema,
   signInSchema,
@@ -17,7 +19,9 @@ function appUrl() {
   return process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 }
 
-export async function signIn(input: SignInInput): Promise<ActionResult<{ redirectTo: string }>> {
+export async function signIn(
+  input: SignInInput,
+): Promise<ActionResult<{ redirectTo: string }>> {
   return guard("signIn", async () => {
     const parsed = signInSchema.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
@@ -25,8 +29,10 @@ export async function signIn(input: SignInInput): Promise<ActionResult<{ redirec
     // Overlap the ~0.5s pooler connect with the Auth round trip instead of paying it afterwards.
     void warmPool();
     const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithPassword(parsed.data);
+    const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
     if (error) return fail(friendlyAuthError(error.message));
+    // guard() cannot see the new session yet (cookies are set in this same response), so log here.
+    if (data.user) void logActivity(data.user.id, "signIn", "ok");
     return ok({ redirectTo: "/dashboard" });
   });
 }
@@ -67,6 +73,8 @@ export async function signUp(
 }
 
 export async function signOut(): Promise<never> {
+  const userId = await requireUserId();
+  if (userId) await logActivity(userId, "signOut", "ok");
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
@@ -78,14 +86,19 @@ export async function signOut(): Promise<never> {
  * Never reveals whether the email was registered — same response either way, so this can't be
  * used to probe for existing accounts.
  */
-export async function requestPasswordReset(input: RequestPasswordResetInput): Promise<ActionResult> {
+export async function requestPasswordReset(
+  input: RequestPasswordResetInput,
+): Promise<ActionResult> {
   return guard("requestPasswordReset", async () => {
     const parsed = requestPasswordResetSchema.safeParse(input);
     if (!parsed.success) return fromZodError(parsed.error);
     const supabase = await createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-      redirectTo: `${appUrl()}/reset-password`,
-    });
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      parsed.data.email,
+      {
+        redirectTo: `${appUrl()}/reset-password`,
+      },
+    );
     if (error && error.message.toLowerCase().includes("rate limit")) {
       return fail("Too many attempts. Please wait a minute and try again.");
     }
@@ -99,10 +112,15 @@ export async function requestPasswordReset(input: RequestPasswordResetInput): Pr
 
 function friendlyAuthError(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Incorrect email or password.";
-  if (m.includes("email not confirmed")) return "Please confirm your email address first, then sign in.";
-  if (m.includes("already registered")) return "An account with this email already exists. Sign in instead.";
-  if (m.includes("rate limit")) return "Too many attempts. Please wait a minute and try again.";
-  if (m.includes("signups not allowed")) return "Sign-ups are disabled for this app.";
+  if (m.includes("invalid login credentials"))
+    return "Incorrect email or password.";
+  if (m.includes("email not confirmed"))
+    return "Please confirm your email address first, then sign in.";
+  if (m.includes("already registered"))
+    return "An account with this email already exists. Sign in instead.";
+  if (m.includes("rate limit"))
+    return "Too many attempts. Please wait a minute and try again.";
+  if (m.includes("signups not allowed"))
+    return "Sign-ups are disabled for this app.";
   return message;
 }

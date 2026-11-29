@@ -18,11 +18,25 @@ import {
   type SignUpInput,
 } from "@/lib/validations/auth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { IconInput } from "@/components/shared/icon-input";
 import { PasswordInput } from "@/components/shared/password-input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { AnimatedHeight } from "@/components/shared/animated-height";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 /** Entrance for the content swapped inside the card (tabs, or the forgot-password step). */
@@ -32,7 +46,13 @@ const SUBMIT_CLASS = "w-full transition-transform active:scale-[0.98]";
 
 type View = "tabs" | "forgot-request";
 
-export function LoginForm({ next, initialError }: { next?: string; initialError?: string }) {
+export function LoginForm({
+  next,
+  initialError,
+}: {
+  next?: string;
+  initialError?: string;
+}) {
   const [error, setError] = useState<string | undefined>(initialError);
   const [notice, setNotice] = useState<string | undefined>();
   const [view, setView] = useState<View>("tabs");
@@ -46,7 +66,9 @@ export function LoginForm({ next, initialError }: { next?: string; initialError?
   return (
     <Card className="animate-in fade-in slide-in-from-bottom-2 shadow-lg shadow-foreground/5 duration-500">
       <CardHeader className="pb-4">
-        <CardTitle className="text-base">{view === "tabs" ? "Welcome back" : "Reset your password"}</CardTitle>
+        <CardTitle className="text-base">
+          {view === "tabs" ? "Welcome back" : "Reset your password"}
+        </CardTitle>
         <CardDescription>
           {view === "tabs"
             ? "Sign in to continue, or create your personal account."
@@ -54,42 +76,54 @@ export function LoginForm({ next, initialError }: { next?: string; initialError?
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {error ? (
-          <Alert variant="destructive" className="animate-in fade-in slide-in-from-top-1 mb-4 duration-200">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-        {notice ? (
-          <Alert className="animate-in fade-in slide-in-from-top-1 mb-4 duration-200">
-            <AlertDescription>{notice}</AlertDescription>
-          </Alert>
-        ) : null}
+        <AnimatedHeight>
+          {error ? (
+            <Alert
+              variant="destructive"
+              className="animate-in fade-in slide-in-from-top-1 mb-4 duration-200"
+            >
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          {notice ? (
+            <Alert className="animate-in fade-in slide-in-from-top-1 mb-4 duration-200">
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {view === "tabs" ? (
-          <Tabs defaultValue="sign-in" onValueChange={() => setError(undefined)}>
-            <TabsList className="mb-4 grid w-full grid-cols-2">
-              <TabsTrigger value="sign-in">Sign in</TabsTrigger>
-              <TabsTrigger value="sign-up">Create account</TabsTrigger>
-            </TabsList>
-            <TabsContent value="sign-in" className={VIEW_ENTER}>
-              <SignInForm next={next} onError={setError} onForgotPassword={() => goTo("forgot-request")} />
-            </TabsContent>
-            <TabsContent value="sign-up" className={VIEW_ENTER}>
-              <SignUpForm onError={setError} onNotice={setNotice} />
-            </TabsContent>
-          </Tabs>
-        ) : (
-          <div className={VIEW_ENTER}>
-            <ForgotPasswordRequestForm
-              onError={setError}
-              onSent={(notice) => {
-                setNotice(notice);
-                goTo("tabs");
-              }}
-              onBack={() => goTo("tabs")}
-            />
-          </div>
-        )}
+          {view === "tabs" ? (
+            <Tabs
+              defaultValue="sign-in"
+              onValueChange={() => setError(undefined)}
+            >
+              <TabsList className="mb-4 grid w-full grid-cols-2">
+                <TabsTrigger value="sign-in">Sign in</TabsTrigger>
+                <TabsTrigger value="sign-up">Create account</TabsTrigger>
+              </TabsList>
+              <TabsContent value="sign-in" className={VIEW_ENTER}>
+                <SignInForm
+                  next={next}
+                  onError={setError}
+                  onForgotPassword={() => goTo("forgot-request")}
+                />
+              </TabsContent>
+              <TabsContent value="sign-up" className={VIEW_ENTER}>
+                <SignUpForm onError={setError} onNotice={setNotice} />
+              </TabsContent>
+            </Tabs>
+          ) : (
+            <div className={VIEW_ENTER}>
+              <ForgotPasswordRequestForm
+                onError={setError}
+                onSent={(notice) => {
+                  setNotice(notice);
+                  goTo("tabs");
+                }}
+                onBack={() => goTo("tabs")}
+              />
+            </div>
+          )}
+        </AnimatedHeight>
       </CardContent>
     </Card>
   );
@@ -132,7 +166,11 @@ function SignInForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="space-y-4"
+        noValidate
+      >
         <FormField
           control={form.control}
           name="email"
@@ -140,7 +178,14 @@ function SignInForm({
             <FormItem>
               <FormLabel>Email</FormLabel>
               <FormControl>
-                <IconInput icon={Mail} type="email" autoComplete="email" inputMode="email" placeholder="you@example.com" {...field} />
+                <IconInput
+                  icon={Mail}
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -162,22 +207,42 @@ function SignInForm({
                 </button>
               </div>
               <FormControl>
-                <PasswordInput autoComplete="current-password" placeholder="••••••••" {...field} />
+                <PasswordInput
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className={SUBMIT_CLASS} disabled={phase !== "idle"}>
-          {phase !== "idle" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-          {phase === "auth" ? "Signing in…" : phase === "nav" ? "Opening your dashboard…" : "Sign in"}
+        <Button
+          type="submit"
+          className={SUBMIT_CLASS}
+          disabled={phase !== "idle"}
+        >
+          {phase !== "idle" ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : null}
+          {phase === "auth"
+            ? "Signing in…"
+            : phase === "nav"
+              ? "Opening your dashboard…"
+              : "Sign in"}
         </Button>
       </form>
     </Form>
   );
 }
 
-function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNotice: (m?: string) => void }) {
+function SignUpForm({
+  onError,
+  onNotice,
+}: {
+  onError: (m?: string) => void;
+  onNotice: (m?: string) => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<SignUpInput>({
@@ -195,7 +260,9 @@ function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNo
         return;
       }
       if (result.data.needsConfirmation) {
-        onNotice("Account created. Check your inbox and click the confirmation link, then sign in.");
+        onNotice(
+          "Account created. Check your inbox and click the confirmation link, then sign in.",
+        );
         form.reset();
         return;
       }
@@ -206,7 +273,11 @@ function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNo
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="space-y-4"
+        noValidate
+      >
         <FormField
           control={form.control}
           name="displayName"
@@ -214,7 +285,12 @@ function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNo
             <FormItem>
               <FormLabel>Your name</FormLabel>
               <FormControl>
-                <IconInput icon={User} autoComplete="name" placeholder="Ali" {...field} />
+                <IconInput
+                  icon={User}
+                  autoComplete="name"
+                  placeholder="Ali"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -227,7 +303,14 @@ function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNo
             <FormItem>
               <FormLabel>Email</FormLabel>
               <FormControl>
-                <IconInput icon={Mail} type="email" autoComplete="email" inputMode="email" placeholder="you@example.com" {...field} />
+                <IconInput
+                  icon={Mail}
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -240,18 +323,25 @@ function SignUpForm({ onError, onNotice }: { onError: (m?: string) => void; onNo
             <FormItem>
               <FormLabel>Password</FormLabel>
               <FormControl>
-                <PasswordInput autoComplete="new-password" placeholder="At least 6 characters" {...field} />
+                <PasswordInput
+                  autoComplete="new-password"
+                  placeholder="At least 6 characters"
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
         <Button type="submit" className={SUBMIT_CLASS} disabled={pending}>
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+          {pending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : null}
           Create account
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          This is a personal app. After creating your account you can disable sign-ups in Supabase.
+          This is a personal app. After creating your account you can disable
+          sign-ups in Supabase.
         </p>
       </form>
     </Form>
@@ -281,13 +371,19 @@ function ForgotPasswordRequestForm({
         onError(result.error);
         return;
       }
-      onSent(`If ${values.email} has an account, a reset link has been sent — check your inbox.`);
+      onSent(
+        `If ${values.email} has an account, a reset link has been sent — check your inbox.`,
+      );
     });
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="space-y-4"
+        noValidate
+      >
         <FormField
           control={form.control}
           name="email"
@@ -295,17 +391,31 @@ function ForgotPasswordRequestForm({
             <FormItem>
               <FormLabel>Email</FormLabel>
               <FormControl>
-                <IconInput icon={Mail} type="email" autoComplete="email" inputMode="email" placeholder="you@example.com" autoFocus {...field} />
+                <IconInput
+                  icon={Mail}
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@example.com"
+                  autoFocus
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
         <Button type="submit" className={SUBMIT_CLASS} disabled={pending}>
-          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+          {pending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : null}
           Send reset link
         </Button>
-        <button type="button" onClick={onBack} className="block w-full text-center text-xs font-medium text-link hover:underline">
+        <button
+          type="button"
+          onClick={onBack}
+          className="block w-full text-center text-xs font-medium text-link hover:underline"
+        >
           Back to sign in
         </button>
       </form>

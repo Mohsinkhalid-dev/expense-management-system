@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarClock, CheckCircle2, Scale, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarClock,
+  CheckCircle2,
+  HandCoins,
+  Scale,
+  Wallet,
+} from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { getLoan, listInstallments } from "@/lib/queries/loans";
 import { LOAN_TYPE_LABEL } from "@/lib/validations/loans";
@@ -15,13 +22,19 @@ import { Card } from "@/components/ui/card";
 import { LoanActionsMenu } from "@/components/loans/loan-actions-menu";
 import { LoanTypeBadge } from "@/components/loans/loan-type-badge";
 import { InstallmentTable } from "@/components/loans/installment-table";
+import { PersonalPayments } from "@/components/loans/personal-payments";
 import { loanDisplayName, ordinalDay } from "@/components/loans/loan-helpers";
 
 export const metadata: Metadata = { title: "Loan" };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function LoanDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function LoanDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const user = await requireUser();
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
@@ -33,17 +46,31 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
   const next = loan.status === "active" ? loan.nextInstallment : null;
   const isClosed = loan.status === "closed";
+  const isPersonal = loan.loanType === "personal";
+  const lastPayment = isPersonal
+    ? ([...installments].sort((a, b) =>
+        (b.paidOn ?? b.dueDate).localeCompare(a.paidOn ?? a.dueDate),
+      )[0] ?? null)
+    : null;
+  const paymentsLabel = `${loan.paidInstallments} ${loan.paidInstallments === 1 ? "payment" : "payments"}`;
 
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <Link href="/loans" className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground">
+        <Link
+          href="/loans"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
           <ArrowLeft className="size-4" aria-hidden />
           Loans
         </Link>
         <PageHeader
           title={loanDisplayName(loan)}
-          description={`${LOAN_TYPE_LABEL[loan.loanType]} · installment on the ${ordinalDay(loan.installmentDay)} of each month · started ${formatDate(loan.startDate)}`}
+          description={
+            isPersonal
+              ? `${LOAN_TYPE_LABEL[loan.loanType]} · taken on ${formatDate(loan.startDate)}`
+              : `${LOAN_TYPE_LABEL[loan.loanType]} · installment on the ${ordinalDay(loan.installmentDay)} of each month · started ${formatDate(loan.startDate)}`
+          }
           actions={
             <>
               <LoanTypeBadge type={loan.loanType} />
@@ -61,9 +88,24 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           icon={Scale}
           tone={isClosed ? "default" : "warning"}
           hint={
-            <>
-              of <Money value={loan.totalPayable} tone="neutral" /> payable · principal <Money value={loan.principalAmount} tone="neutral" />
-            </>
+            isPersonal ? (
+              <>
+                of <Money value={loan.totalPayable} tone="neutral" /> borrowed
+              </>
+            ) : (
+              <>
+                of <Money value={loan.totalPayable} tone="neutral" /> payable ·
+                principal <Money value={loan.principalAmount} tone="neutral" />
+                {loan.advanceAmount > 0 ? (
+                  <>
+                    {" "}
+                    · advance{" "}
+                    <Money value={loan.advanceAmount} tone="neutral" /> paid up
+                    front
+                  </>
+                ) : null}
+              </>
+            )
           }
         />
         <StatCard
@@ -71,41 +113,95 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           value={<Money value={loan.paidTotal} tone="neutral" />}
           icon={CheckCircle2}
           tone="positive"
-          hint={`${loan.paidInstallments} of ${loan.totalInstallments} installments`}
-        />
-        <StatCard
-          label="Installment"
-          value={<Money value={loan.installmentAmount} tone="neutral" />}
-          icon={Wallet}
-          tone="info"
-          hint={`Due on the ${ordinalDay(loan.installmentDay)} of each month`}
-        />
-        <StatCard
-          label="Next due"
-          value={isClosed ? "Closed" : next ? formatDate(next.dueDate, "d MMM") : "None"}
-          icon={CalendarClock}
-          tone={next?.derivedStatus === "overdue" ? "negative" : "default"}
           hint={
-            isClosed ? (
-              "All installments settled"
-            ) : next ? (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <span>
-                  {dueLabel(next.dueDate, today)} · <Money value={next.amount} tone="neutral" />
-                </span>
-                <StatusBadge status={next.derivedStatus} size="sm" />
-              </span>
-            ) : (
-              "Nothing scheduled"
-            )
+            isPersonal
+              ? paymentsLabel
+              : `${loan.paidInstallments} of ${loan.totalInstallments} installments`
           }
         />
+        {isPersonal ? (
+          <>
+            <StatCard
+              label="Loan amount"
+              value={<Money value={loan.principalAmount} tone="neutral" />}
+              icon={Wallet}
+              tone="info"
+              hint={`Taken on ${formatDate(loan.startDate)}`}
+            />
+            <StatCard
+              label="Last payment"
+              value={
+                isClosed
+                  ? "Closed"
+                  : lastPayment
+                    ? formatDate(
+                        lastPayment.paidOn ?? lastPayment.dueDate,
+                        "d MMM",
+                      )
+                    : "None"
+              }
+              icon={HandCoins}
+              hint={
+                isClosed ? (
+                  "Fully repaid"
+                ) : lastPayment ? (
+                  <Money
+                    value={lastPayment.paidAmount ?? lastPayment.amount}
+                    tone="neutral"
+                  />
+                ) : (
+                  "Nothing paid back yet"
+                )
+              }
+            />
+          </>
+        ) : null}
+        {isPersonal ? null : (
+          <>
+            <StatCard
+              label="Installment"
+              value={<Money value={loan.installmentAmount} tone="neutral" />}
+              icon={Wallet}
+              tone="info"
+              hint={`Due on the ${ordinalDay(loan.installmentDay)} of each month`}
+            />
+            <StatCard
+              label="Next due"
+              value={
+                isClosed
+                  ? "Closed"
+                  : next
+                    ? formatDate(next.dueDate, "d MMM")
+                    : "None"
+              }
+              icon={CalendarClock}
+              tone={next?.derivedStatus === "overdue" ? "negative" : "default"}
+              hint={
+                isClosed ? (
+                  "All installments settled"
+                ) : next ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {dueLabel(next.dueDate, today)} ·{" "}
+                      <Money value={next.amount} tone="neutral" />
+                    </span>
+                    <StatusBadge status={next.derivedStatus} size="sm" />
+                  </span>
+                ) : (
+                  "Nothing scheduled"
+                )
+              }
+            />
+          </>
+        )}
       </div>
 
       <Card className="gap-2 px-4 py-4 sm:px-5">
         <div className="flex items-center justify-between gap-3 text-sm">
           <span className="font-medium">Progress</span>
-          <span className="text-muted-foreground tabular-nums">{Math.round(loan.progressPct)}%</span>
+          <span className="text-muted-foreground tabular-nums">
+            {Math.round(loan.progressPct)}%
+          </span>
         </div>
         <ProgressBar
           value={loan.progressPct}
@@ -113,18 +209,29 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           label={`${Math.round(loan.progressPct)}% of ${loanDisplayName(loan)} repaid`}
         />
         <p className="text-xs text-muted-foreground tabular-nums">
-          <Money value={loan.paidTotal} tone="neutral" /> of <Money value={loan.totalPayable} tone="neutral" /> repaid · {loan.paidInstallments} of{" "}
-          {loan.totalInstallments} installments · started {formatDate(loan.startDate)}
+          <Money value={loan.paidTotal} tone="neutral" /> of{" "}
+          <Money value={loan.totalPayable} tone="neutral" /> repaid ·{" "}
+          {isPersonal
+            ? `${paymentsLabel} · taken ${formatDate(loan.startDate)}`
+            : `${loan.paidInstallments} of ${loan.totalInstallments} installments · started ${formatDate(loan.startDate)}`}
         </p>
-        {loan.notes ? <p className="mt-1 text-sm text-muted-foreground whitespace-pre-line">{loan.notes}</p> : null}
+        {loan.notes ? (
+          <p className="mt-1 text-sm text-muted-foreground whitespace-pre-line">
+            {loan.notes}
+          </p>
+        ) : null}
       </Card>
 
-      <section aria-labelledby="schedule-heading" className="space-y-3">
-        <h2 id="schedule-heading" className="text-base font-semibold">
-          Installment schedule
-        </h2>
-        <InstallmentTable rows={installments} today={today} />
-      </section>
+      {isPersonal ? (
+        <PersonalPayments loan={loan} payments={installments} />
+      ) : (
+        <section aria-labelledby="schedule-heading" className="space-y-3">
+          <h2 id="schedule-heading" className="text-base font-semibold">
+            Installment schedule
+          </h2>
+          <InstallmentTable rows={installments} today={today} />
+        </section>
+      )}
     </div>
   );
 }

@@ -6,6 +6,8 @@
    layout.tsx and the Appearance toggle in Settings; "system" (the default) leaves the
    attribute as the resolved OS value, so prefers-color-scheme is only read once, in JS. */
 @custom-variant dark (&:is([data-theme="dark"] *));
+/* Desktop sidebar collapsed to icons (html[data-sidebar="collapsed"], set by SidebarToggle) */
+@custom-variant collapsed (&:is([data-sidebar="collapsed"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -250,6 +252,21 @@
   :where(input, select, textarea, [data-slot="select-trigger"], [data-slot="form-control"]) {
     font-size: 1rem; /* prevents iOS zoom on focus */
   }
+}
+
+/* Login backdrop: slow drift + gentle tilt, per-icon timing via CSS variables */
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--float-rotate, 0deg));
+  }
+  50% {
+    transform: translate3d(6px, -16px, 0) rotate(calc(var(--float-rotate, 0deg) + 5deg));
+  }
+}
+.animate-float {
+  animation: float var(--float-duration, 10s) ease-in-out var(--float-delay, 0s) infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

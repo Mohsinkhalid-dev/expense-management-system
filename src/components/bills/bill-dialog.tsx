@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 
 /** One option from `listBillCategories` (Hostel Rent, House Rent, Home Internet, Mobile Package …). */
@@ -129,33 +129,15 @@ export function BillDialog({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Category</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a category" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {groups.map((g) =>
-                      g.label ? (
-                        <SelectGroup key={g.label}>
-                          <SelectLabel>{g.label}</SelectLabel>
-                          {g.items.map((o) => (
-                            <SelectItem key={o.id} value={o.id}>
-                              {o.name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : (
-                        g.items.map((o) => (
-                          <SelectItem key={o.id} value={o.id}>
-                            {o.name}
-                          </SelectItem>
-                        ))
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
+                <FormControl>
+                  <SearchableSelect
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    placeholder="Select a category"
+                    searchPlaceholder="Search categories…"
+                    options={groups.flatMap((g) => g.items.map((o) => ({ value: o.id, label: o.name, group: g.label })))}
+                  />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}
@@ -230,20 +212,15 @@ export function BillDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Listed under</FormLabel>
-                  <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
-                    <FormControl>
-                      <SelectTrigger className="w-full" aria-label="Month">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {MONTH_NAMES.map((name, i) => (
-                        <SelectItem key={name} value={String(i + 1)}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <SearchableSelect
+                      value={String(field.value)}
+                      onValueChange={(v) => field.onChange(Number(v))}
+                      aria-label="Month"
+                      searchPlaceholder="Search months…"
+                      options={MONTH_NAMES.map((name, i) => ({ value: String(i + 1), label: name }))}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -256,20 +233,15 @@ export function BillDialog({
                   <FormLabel className="invisible" aria-hidden>
                     Year
                   </FormLabel>
-                  <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
-                    <FormControl>
-                      <SelectTrigger className="w-full" aria-label="Year">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {yearOptions(field.value).map((y) => (
-                        <SelectItem key={y} value={String(y)}>
-                          {y}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <SearchableSelect
+                      value={String(field.value)}
+                      onValueChange={(v) => field.onChange(Number(v))}
+                      aria-label="Year"
+                      searchPlaceholder="Type a year…"
+                      options={yearOptions(field.value).map((y) => ({ value: String(y), label: String(y) }))}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}

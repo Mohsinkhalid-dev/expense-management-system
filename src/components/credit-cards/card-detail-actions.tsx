@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useProgressRouter } from "@/components/layout/navigation-progress";
 import { FileText, HandCoins } from "lucide-react";
 import type { CardDto, StatementDto } from "@/lib/queries/credit-cards";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,14 @@ import { StatementDialog } from "./statement-dialog";
 import { PaymentDialog } from "./payment-dialog";
 
 /** Header buttons of the card detail page: Add statement · Record payment · ⋯ (Edit / Deactivate / Delete). */
-export function CardDetailActions({ card, statements }: { card: CardDto; statements: StatementDto[] }) {
-  const router = useRouter();
+export function CardDetailActions({
+  card,
+  statements,
+}: {
+  card: CardDto;
+  statements: StatementDto[];
+}) {
+  const router = useProgressRouter();
   const [statementOpen, setStatementOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -27,10 +33,24 @@ export function CardDetailActions({ card, statements }: { card: CardDto; stateme
         <HandCoins className="size-4" aria-hidden />
         Record payment
       </Button>
-      <CardActionsMenu card={card} onEdit={() => setEditOpen(true)} afterDelete={() => router.push("/credit-cards")} variant="outline" />
+      <CardActionsMenu
+        card={card}
+        onEdit={() => setEditOpen(true)}
+        afterDelete={() => router.push("/credit-cards")}
+        variant="outline"
+      />
 
-      <StatementDialog open={statementOpen} onOpenChange={setStatementOpen} card={card} />
-      <PaymentDialog open={paymentOpen} onOpenChange={setPaymentOpen} card={card} statements={statements} />
+      <StatementDialog
+        open={statementOpen}
+        onOpenChange={setStatementOpen}
+        card={card}
+      />
+      <PaymentDialog
+        open={paymentOpen}
+        onOpenChange={setPaymentOpen}
+        card={card}
+        statements={statements}
+      />
       <CardDialog open={editOpen} onOpenChange={setEditOpen} initial={card} />
     </>
   );

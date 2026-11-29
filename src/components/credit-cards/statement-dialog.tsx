@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { applyFieldErrors } from "@/lib/forms";
 import { PDF_ACCEPT, UPLOAD_STEP_LABEL, uploadStatementPdf, validatePdf, type UploadStep } from "./upload-statement-button";
@@ -159,20 +159,15 @@ export function StatementDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Period month</FormLabel>
-                  <Select value={String(field.value)} onValueChange={(v) => onPeriodChange(Number(v), form.getValues("periodYear"))}>
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Month" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {MONTH_NAMES.map((name, i) => (
-                        <SelectItem key={name} value={String(i + 1)}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <SearchableSelect
+                      value={String(field.value)}
+                      onValueChange={(v) => onPeriodChange(Number(v), form.getValues("periodYear"))}
+                      placeholder="Month"
+                      searchPlaceholder="Search months…"
+                      options={MONTH_NAMES.map((name, i) => ({ value: String(i + 1), label: name }))}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -183,20 +178,15 @@ export function StatementDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Year</FormLabel>
-                  <Select value={String(field.value)} onValueChange={(v) => onPeriodChange(form.getValues("periodMonth"), Number(v))}>
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Year" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {years.map((y) => (
-                        <SelectItem key={y} value={String(y)}>
-                          {y}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <SearchableSelect
+                      value={String(field.value)}
+                      onValueChange={(v) => onPeriodChange(form.getValues("periodMonth"), Number(v))}
+                      placeholder="Year"
+                      searchPlaceholder="Type a year…"
+                      options={years.map((y) => ({ value: String(y), label: String(y) }))}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}

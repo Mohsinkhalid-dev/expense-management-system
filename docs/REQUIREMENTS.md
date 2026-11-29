@@ -509,6 +509,42 @@ stop appearing as due.
 - AC4: Given a loan is deleted and confirmed, then its installments and their transactions are
   removed (CC6 AC4).
 
+**US5.5** As the user I want bank loans to carry the bank, the borrower and the plan length so that a
+loan reads like the bank's own plan and I can see what is left.  _(Owner request, 2026-11-29)_
+- AC1: Given loan type **Bank loan**, when I open the form, then a searchable **Bank** dropdown
+  appears with the same bank list and logos as Credit cards; picking a bank fills **Lender name**
+  (which stays editable). For Personal / Other the dropdown is hidden.
+- AC2: Given the form, then it has a **Borrower name** (pre-filled with my profile name) and the
+  amount fields are labelled **Financed amount**, **Total payable** and **Monthly installment (EMI)**.
+- AC3: Given I enter the **Plan length** as years + months, then the number of installments is
+  years × 12 + months, and the EMI is suggested as total payable ÷ installments until I type my own.
+- AC4: Given the form, then read-only **Remaining balance** (total payable − paid so far) and
+  **Months remaining** (installments still unpaid) are shown; on the loan card the bank logo and the
+  borrower appear next to the lender.
+
+**US5.7** As the user I want to note the advance I paid on an installment purchase so that the
+loan reflects the full cost of the item.  _(Owner request, 2026-11-29)_
+- AC1: Given loan type **Other installment**, when I open the form, then an **Advance amount**
+  field appears beside Financed amount and a read-only **Total cost** (advance + total payable)
+  beside Total payable; the fields are laid out two per row with short single-line hints.
+- AC2: Given an advance is saved, then it is shown on the loan detail page as "advance Rs X paid up
+  front"; it does not change the installments, the remaining balance or the transactions.
+
+**US5.6** As the user I want a loan from a friend to be just who, how much and when, with each
+repayment logged as I make it, so that I am not forced into an installment plan.  _(Owner request, 2026-11-29)_
+- AC1: Given loan type **Personal loan**, when I open the form, then only **Friend name**, **Loan
+  amount**, **Date taken** and **Notes** are shown; bank, borrower, title, total payable, plan
+  length, EMI, installment day and the schedule preview are hidden and no schedule is generated.
+- AC2: Given a personal loan's detail page, then it shows **Remaining balance**, **Paid so far**
+  (with the number of payments), **Loan amount** (with the date taken) and **Last payment**, and a
+  **Payments made** list (date, amount, note) instead of the installment schedule.
+- AC3: Given I click **Record payment** and enter an amount and date, then a payment row and an
+  expense are created, the remaining balance drops by that amount, and the loan closes
+  automatically when the balance reaches zero. An amount above the remaining balance is refused.
+- AC4: Given a recorded payment, when I remove it, then the row and its expense are deleted and the
+  remaining balance goes back up. When editing the loan, **Paid so far** and **Remaining balance**
+  are shown read-only and the recorded payments are kept.
+
 ### F6 — Committee  [Must]
 
 **US6.1** As the user I want to set up a committee with a monthly contribution so that my monthly
@@ -664,6 +700,32 @@ the app.
 - AC4: The job runs at most once per day (free-tier limit, PLAN.md §2) and the README states that
   reminders are a daily digest, not real time.
 
+**US9.6** As the user I want one place that lists every payment whose due date is near, where I
+can switch on an email alert per payment.  _(Owner request, 2026-11-29)_
+- AC1: Given Settings → **Upcoming payments & alerts**, then I see every unpaid bill, card
+  statement, loan installment and committee payment that is overdue or due within 30 days: due
+  date with "in N days / N days overdue", name, type, amount, status; filters All / Overdue /
+  This week; counts of overdue, due in 7 days and alerts switched on.
+- AC2: Given a row, when I switch **Email alert** on, then I can pick "On the due date" or "1–30
+  days before" and whether to keep emailing daily while overdue; the choice saves immediately.
+- AC3: Given an alert is on, then the daily cron emails me once when the due date is within the
+  chosen number of days, once on the due date, and daily while overdue if chosen — never more
+  than one email per payment per day — and stops as soon as the payment is marked paid.
+- AC4: Given email is not configured on the server, then the alert still saves and the row says
+  so; it starts sending once `RESEND_API_KEY` is set.
+
+**US9.5** As the user I want a "User activity" page under Settings so that I can see what I did in
+the app and anything that failed.  _(Owner request, 2026-11-29)_
+- AC1: Given Settings, when I open **User activity**, then I see a table (cards on mobile) of my
+  actions newest first with time (Pakistan time), activity (e.g. "Added a loan"), module, status
+  **Success/Error** and, for errors, the message the app showed me.
+- AC2: Given the page, then **Errors only** filters to failed actions, and counts of actions and
+  errors in the last 7 days plus the last activity time are shown.
+- AC3: Given any add/edit/pay/delete action, sign-in or sign-out, then a row is written without
+  slowing the action; only the action name, outcome and message are stored (never the values I
+  typed). Rows are kept for 90 days and are private to my account.
+- AC4: Given development mode, then the Next.js dev badge no longer overlaps the user menu.
+
 **US9.4** As the user I want to add my own expense sub-categories so that unusual expenses fit.
 [Could]
 - AC1: Given Settings, when I add a sub-category under an existing parent (e.g. "Gym" under Other),
@@ -725,6 +787,9 @@ services never block me.
 | US5.2 | Loan list and installments | Must | US5.1 |
 | US5.3 | Mark installment paid / unpaid | Must | US5.2, CC4 |
 | US5.4 | Auto-close, edit, delete loan | Must | US5.3 |
+| US5.5 | Bank loan details: bank, borrower, plan length, remaining | Should | US5.1 |
+| US5.6 | Friend loan: name, amount, date taken, ad-hoc payments | Should | US5.1 |
+| US5.7 | Advance (down payment) on installment purchases | Could | US5.1 |
 | US6.1 | Create committee (default Rs 30,000) | Must | US0.3 |
 | US6.2 | Monthly rows and mark paid | Must | US6.1, CC4 |
 | US6.3 | Committee totals and remaining | Must | US6.2 |
@@ -740,6 +805,8 @@ services never block me.
 | US8.5 | Month / year filter and history | Must | US8.1 |
 | US9.1 | Settings page | Should | US0.1 |
 | US9.2 | In-app reminders panel | Should | US8.2 |
+| US9.5 | User activity log page | Could | US9.1 |
+| US9.6 | Upcoming payments list with per-payment email alerts | Should | US9.3 |
 | US9.3 | Daily digest (email) | Should | US9.1, US9.2 |
 | US9.4 | Custom expense sub-categories | Could | US9.1 |
 | US10.1 | README with free-tier limits | Must | all Must stories |

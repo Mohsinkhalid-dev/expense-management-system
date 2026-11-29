@@ -49,7 +49,7 @@ export default async function DashboardPage({
         />
         <StatCard
           label="Card outstanding (current)"
-          value={<Money value={d.cards.totalOutstanding} tone="neutral" />}
+          value={<Money value={d.cards.totalOutstanding} tone="neutral" owed />}
           icon={CreditCard}
           tone="warning"
           hint={d.cards.activeCards ? `${d.cards.activeCards} active ${d.cards.activeCards === 1 ? "card" : "cards"}` : "No cards yet"}

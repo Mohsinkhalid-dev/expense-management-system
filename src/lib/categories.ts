@@ -59,6 +59,7 @@ export const SYSTEM_CATEGORIES: SeedCategory[] = [
       { slug: "lunch", name: "Lunch" },
       { slug: "dinner", name: "Dinner" },
       { slug: "snacks", name: "Snacks" },
+      { slug: "dry-fruits", name: "Dry Fruits" },
     ],
   },
   {

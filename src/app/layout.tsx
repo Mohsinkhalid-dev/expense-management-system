@@ -12,7 +12,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swa
  * first paint so there is no flash of the wrong theme. Mirrors the resolution logic in
  * src/components/settings/theme-toggle.tsx — keep both in sync if the storage key changes.
  */
-const themeScript = `(function(){try{var m=localStorage.getItem('ems:theme-mode');var mode=(m==='light'||m==='dark')?m:'system';var resolved=mode==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):mode;var r=document.documentElement;r.setAttribute('data-theme',resolved);r.setAttribute('data-theme-mode',mode);}catch(e){}})();`;
+const themeScript = `(function(){try{var m=localStorage.getItem('ems:theme-mode');var mode=(m==='light'||m==='dark')?m:'system';var resolved=mode==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):mode;var r=document.documentElement;r.setAttribute('data-theme',resolved);r.setAttribute('data-theme-mode',mode);if(localStorage.getItem('ems:sidebar')==='collapsed'){r.setAttribute('data-sidebar','collapsed');}}catch(e){}})();`;
 
 export const metadata: Metadata = {
   title: { default: "Expense Manager", template: "%s · Expense Manager" },
@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-dvh overflow-x-hidden bg-background font-sans text-foreground antialiased">
         <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-        <Toaster position="bottom-center" closeButton offset={{ bottom: "calc(72px + env(safe-area-inset-bottom))" }} mobileOffset={{ bottom: "calc(72px + env(safe-area-inset-bottom))" }} />
+        <Toaster position="top-right" closeButton offset={{ top: "1rem", right: "1rem" }} mobileOffset={{ top: "calc(0.75rem + env(safe-area-inset-top))", right: "0.75rem", left: "0.75rem" }} />
       </body>
     </html>
   );

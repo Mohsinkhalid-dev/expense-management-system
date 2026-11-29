@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 type Mode = "system" | "light" | "dark";
 
@@ -18,7 +24,9 @@ const OPTIONS: { value: Mode; label: string; icon: LucideIcon }[] = [
 
 function resolve(mode: Mode): "light" | "dark" {
   if (mode !== "system") return mode;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
 }
 
 /** Mirrors the inline script in src/app/layout.tsx so a live change behaves the same as a reload. */
@@ -27,7 +35,9 @@ function apply(mode: Mode) {
   const root = document.documentElement;
   root.setAttribute("data-theme", resolved);
   root.setAttribute("data-theme-mode", mode);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolved === "dark" ? "#09090b" : "#fafafa");
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", resolved === "dark" ? "#09090b" : "#fafafa");
 }
 
 /** Appearance card for Settings: System follows the OS; Light/Dark force a choice on this device. */
@@ -67,10 +77,16 @@ export function ThemeToggle() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Appearance</CardTitle>
-        <CardDescription>Choose how Expense Manager looks on this device.</CardDescription>
+        <CardDescription>
+          Choose how Expense Manager looks on this device.
+        </CardDescription>
       </CardHeader>
       <CardContent>
-        <div role="radiogroup" aria-label="Theme" className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
+        <div
+          role="radiogroup"
+          aria-label="Theme"
+          className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1"
+        >
           {OPTIONS.map(({ value, label, icon: Icon }) => {
             const active = mounted && mode === value;
             return (
@@ -82,7 +98,9 @@ export function ThemeToggle() {
                 onClick={() => choose(value)}
                 className={cn(
                   "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                  active
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className="size-4" aria-hidden />

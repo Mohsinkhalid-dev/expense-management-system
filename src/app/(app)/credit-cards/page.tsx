@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { CreditCard, Landmark, Wallet, WalletCards } from "lucide-react";
+import { CreditCard, Landmark, Percent, Store, Wallet, WalletCards } from "lucide-react";
 import { requireUser } from "@/lib/auth";
-import { formatDate } from "@/lib/dates";
+import { currentPeriod, formatDate, periodLabel } from "@/lib/dates";
 import { round2 } from "@/lib/money";
 import { getCardsSummary, listCards } from "@/lib/queries/credit-cards";
 import { PageHeader } from "@/components/shared/page-header";
@@ -49,10 +49,10 @@ export default async function CreditCardsPage({
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         <StatCard
           label="Total outstanding"
-          value={<Money value={summary.totalOutstanding} tone="neutral" />}
+          value={<Money value={summary.totalOutstanding} tone="neutral" owed />}
           icon={CreditCard}
           tone="warning"
           hint={summary.totalLimit > 0 ? `${utilisation}% of total limit used` : "No active cards"}
@@ -83,6 +83,28 @@ export default async function CreditCardsPage({
             ) : (
               "No annual fees"
             )
+          }
+        />
+        <StatCard
+          label={`Paid via agents · ${periodLabel(currentPeriod())}`}
+          value={<Money value={summary.agentPaidMonth} tone="neutral" />}
+          icon={Store}
+          tone="info"
+          hint={
+            <>
+              Card bills settled through market agents · <Money value={summary.agentPaidYear} tone="neutral" /> this year
+            </>
+          }
+        />
+        <StatCard
+          label={`Agent fees · ${periodLabel(currentPeriod())}`}
+          value={<Money value={summary.agentFeesMonth} tone="neutral" />}
+          icon={Percent}
+          tone="warning"
+          hint={
+            <>
+              Paid via market agents, all cards · <Money value={summary.agentFeesYear} tone="neutral" /> this year
+            </>
           }
         />
       </div>

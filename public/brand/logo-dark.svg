@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Expense Manager logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#18181b"/>
+      <stop offset="1" stop-color="#27272a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="225" fill="url(#bg)"/>
+  <!-- wallet body -->
+  <rect x="230" y="330" width="564" height="364" rx="64" fill="#ffffff"/>
+  <!-- fold line -->
+  <rect x="230" y="420" width="564" height="14" fill="#27272a" opacity="0.18"/>
+  <!-- card pocket / clasp -->
+  <rect x="610" y="450" width="184" height="124" rx="44" fill="#27272a"/>
+  <circle cx="702" cy="512" r="30" fill="#ffffff"/>
+</svg>

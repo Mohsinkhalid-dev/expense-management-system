@@ -22,10 +22,18 @@ import { authUsers } from "drizzle-orm/supabase";
 /* Enums                                                               */
 /* ------------------------------------------------------------------ */
 
-export const transactionTypeEnum = pgEnum("transaction_type", ["income", "expense"]);
+export const transactionTypeEnum = pgEnum("transaction_type", [
+  "income",
+  "expense",
+]);
 export const paymentStatusEnum = pgEnum("payment_status", ["unpaid", "paid"]);
 export const loanTypeEnum = pgEnum("loan_type", ["bank", "personal", "other"]);
-export const paymentMethodEnum = pgEnum("payment_method", ["bank_transfer", "market", "cash", "other"]);
+export const paymentMethodEnum = pgEnum("payment_method", [
+  "bank_transfer",
+  "market",
+  "cash",
+  "other",
+]);
 
 export type TransactionType = (typeof transactionTypeEnum.enumValues)[number];
 export type PaymentStatus = (typeof paymentStatusEnum.enumValues)[number];
@@ -52,7 +60,9 @@ export const percent = customType<{ data: number; driverData: string }>({
 });
 
 const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull()
@@ -98,7 +108,9 @@ export const categories = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: userRef(),
-    parentId: uuid("parent_id").references((): AnyPgColumn => categories.id, { onDelete: "restrict" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => categories.id, {
+      onDelete: "restrict",
+    }),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     kind: transactionTypeEnum("kind").notNull(),
@@ -133,7 +145,9 @@ export const transactions = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     userId: userRef(),
     type: transactionTypeEnum("type").notNull(),
-    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    categoryId: uuid("category_id").references(() => categories.id, {
+      onDelete: "set null",
+    }),
     amount: money("amount").notNull(),
     date: date("date", { mode: "string" }).notNull(),
     description: text("description"),
@@ -180,9 +194,14 @@ export const bills = pgTable(
     status: paymentStatusEnum("status").notNull().default("unpaid"),
     paidOn: date("paid_on", { mode: "string" }),
     paidAmount: money("paid_amount"),
-    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, {
+      onDelete: "restrict",
+    }),
     isRecurring: boolean("is_recurring").notNull().default(true),
-    copiedFromId: uuid("copied_from_id").references((): AnyPgColumn => bills.id, { onDelete: "set null" }),
+    copiedFromId: uuid("copied_from_id").references(
+      (): AnyPgColumn => bills.id,
+      { onDelete: "set null" },
+    ),
     notes: text("notes"),
     ...timestamps,
   },
@@ -206,6 +225,10 @@ export const creditCards = pgTable(
     /** Key into src/lib/banks.ts */
     bankCode: text("bank_code").notNull(),
     lastFour: varchar("last_four", { length: 4 }).notNull(),
+    /** visa | mastercard | other — detected in the browser from the number, which is never stored. */
+    cardNetwork: text("card_network"),
+    expiryMonth: integer("expiry_month"),
+    expiryYear: integer("expiry_year"),
     cardholderName: text("cardholder_name").notNull(),
     creditLimit: money("credit_limit").notNull(),
     /** User-maintained cache: set by statements, reduced by payments (SQL arithmetic only). */
@@ -213,7 +236,15 @@ export const creditCards = pgTable(
     billingDay: integer("billing_day").notNull(),
     dueDay: integer("due_day").notNull(),
     annualFee: money("annual_fee").notNull().default(0),
+    /** Month (1–12) whose statement carries the annual fee; null when unknown or no fee. */
+    annualFeeMonth: integer("annual_fee_month"),
     marketFeePercent: percent("market_fee_percent").notNull().default(2),
+    /** Who the owner usually pays this card through (a shop/agent name), optional. */
+    marketAgentName: text("market_agent_name"),
+    /** Reward points: earned so far, redeemed so far; remaining is derived. */
+    rewardPoints: integer("reward_points").notNull().default(0),
+    pointsUsed: integer("points_used").notNull().default(0),
+    pointsExpiry: date("points_expiry", { mode: "string" }),
     isActive: boolean("is_active").notNull().default(true),
     color: text("color"),
     notes: text("notes"),
@@ -222,9 +253,28 @@ export const creditCards = pgTable(
   (t) => [
     index("credit_cards_user_idx").on(t.userId),
     check("credit_cards_last_four_digits", sql`${t.lastFour} ~ '^[0-9]{4}$'`),
-    check("credit_cards_billing_day_range", sql`${t.billingDay} between 1 and 31`),
+    check(
+      "credit_cards_billing_day_range",
+      sql`${t.billingDay} between 1 and 31`,
+    ),
     check("credit_cards_due_day_range", sql`${t.dueDay} between 1 and 31`),
     check("credit_cards_fee_range", sql`${t.marketFeePercent} between 1 and 5`),
+    check(
+      "credit_cards_annual_fee_month_range",
+      sql`${t.annualFeeMonth} is null or ${t.annualFeeMonth} between 1 and 12`,
+    ),
+    check(
+      "credit_cards_expiry_month_range",
+      sql`${t.expiryMonth} is null or ${t.expiryMonth} between 1 and 12`,
+    ),
+    check(
+      "credit_cards_expiry_year_range",
+      sql`${t.expiryYear} is null or ${t.expiryYear} between 2000 and 2100`,
+    ),
+    check(
+      "credit_cards_points_range",
+      sql`${t.rewardPoints} >= 0 and ${t.pointsUsed} >= 0 and ${t.pointsUsed} <= ${t.rewardPoints}`,
+    ),
     check("credit_cards_limit_positive", sql`${t.creditLimit} > 0`),
     check("credit_cards_outstanding_nonneg", sql`${t.outstandingBalance} >= 0`),
   ],
@@ -237,6 +287,79 @@ export const creditCards = pgTable(
 
 export const DOCUMENT_ENTITY_TYPES = ["credit_card_statement"] as const;
 export type DocumentEntityType = (typeof DOCUMENT_ENTITY_TYPES)[number];
+
+/* ------------------------------------------------------------------ */
+/* User activity log                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One row per Server Action outcome (and sign-in/out): what was attempted, whether it succeeded
+ * and the user-facing message when it did not. Never stores submitted values. Pruned after 90 days.
+ */
+export const activityLogs = pgTable(
+  "activity_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userRef(),
+    /** Operation name as passed to run()/guard(), e.g. "createLoan". */
+    operation: text("operation").notNull(),
+    status: text("status").$type<"ok" | "error">().notNull(),
+    message: text("message"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("activity_logs_user_created_idx").on(t.userId, t.createdAt),
+    check("activity_logs_status_valid", sql`${t.status} in ('ok','error')`),
+  ],
+).enableRLS();
+
+/* ------------------------------------------------------------------ */
+/* Per-payment email alerts                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Opt-in email alert for one payable (bill, card statement, loan installment or committee payment).
+ * `kind` + `source_id` point at the row (no FK: polymorphic); a paid or deleted source simply
+ * drops out of the due lists the cron reads, so its alert goes quiet.
+ */
+export const paymentAlerts = pgTable(
+  "payment_alerts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userRef(),
+    kind: text("kind")
+      .$type<"bill" | "statement" | "installment" | "committee">()
+      .notNull(),
+    sourceId: uuid("source_id").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    /** Email this many days before the due date (0 = on the due date only). */
+    daysBefore: integer("days_before").notNull().default(2),
+    /** Keep emailing every day after the due date while unpaid. */
+    remindWhenOverdue: boolean("remind_when_overdue").notNull().default(true),
+    lastSentOn: date("last_sent_on", { mode: "string" }),
+    lastStage: text("last_stage").$type<"upcoming" | "due" | "overdue">(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("payment_alerts_user_source_uq").on(
+      t.userId,
+      t.kind,
+      t.sourceId,
+    ),
+    index("payment_alerts_enabled_idx").on(t.enabled),
+    check(
+      "payment_alerts_kind_valid",
+      sql`${t.kind} in ('bill','statement','installment','committee')`,
+    ),
+    check("payment_alerts_days_range", sql`${t.daysBefore} between 0 and 30`),
+    check(
+      "payment_alerts_stage_valid",
+      sql`${t.lastStage} is null or ${t.lastStage} in ('upcoming','due','overdue')`,
+    ),
+  ],
+).enableRLS();
 
 export const documents = pgTable(
   "documents",
@@ -251,12 +374,17 @@ export const documents = pgTable(
     fileName: text("file_name").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     index("documents_user_entity_idx").on(t.userId, t.entityType, t.entityId),
     uniqueIndex("documents_storage_path_uq").on(t.storagePath),
-    check("documents_entity_type_valid", sql`${t.entityType} in ('credit_card_statement')`),
+    check(
+      "documents_entity_type_valid",
+      sql`${t.entityType} in ('credit_card_statement')`,
+    ),
   ],
 ).enableRLS();
 
@@ -284,10 +412,21 @@ export const creditCardStatements = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex("cc_statements_card_period_uq").on(t.cardId, t.periodYear, t.periodMonth),
-    index("cc_statements_user_status_due_idx").on(t.userId, t.status, t.dueDate),
+    uniqueIndex("cc_statements_card_period_uq").on(
+      t.cardId,
+      t.periodYear,
+      t.periodMonth,
+    ),
+    index("cc_statements_user_status_due_idx").on(
+      t.userId,
+      t.status,
+      t.dueDate,
+    ),
     check("cc_statements_total_nonneg", sql`${t.totalDue} >= 0`),
-    check("cc_statements_period_month_range", sql`${t.periodMonth} between 1 and 12`),
+    check(
+      "cc_statements_period_month_range",
+      sql`${t.periodMonth} between 1 and 12`,
+    ),
   ],
 ).enableRLS();
 
@@ -303,7 +442,10 @@ export const creditCardPayments = pgTable(
     cardId: uuid("card_id")
       .notNull()
       .references(() => creditCards.id, { onDelete: "cascade" }),
-    statementId: uuid("statement_id").references(() => creditCardStatements.id, { onDelete: "set null" }),
+    statementId: uuid("statement_id").references(
+      () => creditCardStatements.id,
+      { onDelete: "set null" },
+    ),
     amount: money("amount").notNull(),
     paymentDate: date("payment_date", { mode: "string" }).notNull(),
     method: paymentMethodEnum("method").notNull().default("bank_transfer"),
@@ -312,9 +454,13 @@ export const creditCardPayments = pgTable(
     feeAmount: money("fee_amount").notNull().default(0),
     /** amount + feeAmount — what actually left the pocket; equals the linked expense. */
     totalPaid: money("total_paid").notNull(),
-    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, {
+      onDelete: "restrict",
+    }),
     notes: text("notes"),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     index("cc_payments_user_card_idx").on(t.userId, t.cardId),
@@ -335,9 +481,15 @@ export const loans = pgTable(
     userId: userRef(),
     lenderName: text("lender_name").notNull(),
     loanType: loanTypeEnum("loan_type").notNull().default("bank"),
+    /** Key into src/lib/banks.ts when the lender is one of the listed banks. */
+    bankCode: text("bank_code"),
+    /** Person the loan is in the name of. */
+    borrowerName: text("borrower_name"),
     title: text("title"),
     /** Amount originally borrowed (informational). */
     principalAmount: money("principal_amount").notNull(),
+    /** Down payment handed to the store/lender up front; not part of the schedule (informational). */
+    advanceAmount: money("advance_amount").notNull().default(0),
     /** Total still to be repaid through this app (incl. markup). Schedule sums to this. */
     totalPayable: money("total_payable").notNull(),
     /** Cache: totalPayable − Σ paid installments; recomputed in every loan transaction. */
@@ -346,14 +498,21 @@ export const loans = pgTable(
     installmentDay: integer("installment_day").notNull(),
     startDate: date("start_date", { mode: "string" }).notNull(),
     totalInstallments: integer("total_installments").notNull(),
-    status: text("status").$type<"active" | "closed">().notNull().default("active"),
+    status: text("status")
+      .$type<"active" | "closed">()
+      .notNull()
+      .default("active"),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
     index("loans_user_idx").on(t.userId),
-    check("loans_installment_day_range", sql`${t.installmentDay} between 1 and 31`),
+    check(
+      "loans_installment_day_range",
+      sql`${t.installmentDay} between 1 and 31`,
+    ),
     check("loans_remaining_nonneg", sql`${t.remainingBalance} >= 0`),
+    check("loans_advance_nonneg", sql`${t.advanceAmount} >= 0`),
     check("loans_total_payable_positive", sql`${t.totalPayable} > 0`),
     check("loans_status_valid", sql`${t.status} in ('active','closed')`),
   ],
@@ -373,13 +532,19 @@ export const loanInstallments = pgTable(
     status: paymentStatusEnum("status").notNull().default("unpaid"),
     paidOn: date("paid_on", { mode: "string" }),
     paidAmount: money("paid_amount"),
-    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, {
+      onDelete: "restrict",
+    }),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
     uniqueIndex("loan_installments_loan_no_uq").on(t.loanId, t.installmentNo),
-    index("loan_installments_user_status_due_idx").on(t.userId, t.status, t.dueDate),
+    index("loan_installments_user_status_due_idx").on(
+      t.userId,
+      t.status,
+      t.dueDate,
+    ),
     check("loan_installments_amount_positive", sql`${t.amount} > 0`),
   ],
 ).enableRLS();
@@ -401,15 +566,24 @@ export const committees = pgTable(
     startDate: date("start_date", { mode: "string" }).notNull(),
     dueDay: integer("due_day").notNull(),
     payoutDate: date("payout_date", { mode: "string" }),
-    status: text("status").$type<"active" | "completed">().notNull().default("active"),
+    status: text("status")
+      .$type<"active" | "completed">()
+      .notNull()
+      .default("active"),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
     index("committees_user_idx").on(t.userId),
     check("committees_due_day_range", sql`${t.dueDay} between 1 and 31`),
-    check("committees_contribution_positive", sql`${t.monthlyContribution} > 0`),
-    check("committees_status_valid", sql`${t.status} in ('active','completed')`),
+    check(
+      "committees_contribution_positive",
+      sql`${t.monthlyContribution} > 0`,
+    ),
+    check(
+      "committees_status_valid",
+      sql`${t.status} in ('active','completed')`,
+    ),
   ],
 ).enableRLS();
 
@@ -427,15 +601,28 @@ export const committeePayments = pgTable(
     amount: money("amount").notNull(),
     status: paymentStatusEnum("status").notNull().default("unpaid"),
     paidOn: date("paid_on", { mode: "string" }),
-    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, {
+      onDelete: "restrict",
+    }),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
-    uniqueIndex("committee_payments_period_uq").on(t.committeeId, t.periodYear, t.periodMonth),
-    index("committee_payments_user_status_due_idx").on(t.userId, t.status, t.dueDate),
+    uniqueIndex("committee_payments_period_uq").on(
+      t.committeeId,
+      t.periodYear,
+      t.periodMonth,
+    ),
+    index("committee_payments_user_status_due_idx").on(
+      t.userId,
+      t.status,
+      t.dueDate,
+    ),
     check("committee_payments_amount_positive", sql`${t.amount} > 0`),
-    check("committee_payments_period_month_range", sql`${t.periodMonth} between 1 and 12`),
+    check(
+      "committee_payments_period_month_range",
+      sql`${t.periodMonth} between 1 and 12`,
+    ),
   ],
 ).enableRLS();
 
@@ -453,14 +640,20 @@ export const savingsGoals = pgTable(
     deadline: date("deadline", { mode: "string" }),
     color: text("color"),
     icon: text("icon"),
-    status: text("status").$type<"active" | "completed" | "archived">().notNull().default("active"),
+    status: text("status")
+      .$type<"active" | "completed" | "archived">()
+      .notNull()
+      .default("active"),
     notes: text("notes"),
     ...timestamps,
   },
   (t) => [
     index("savings_goals_user_idx").on(t.userId),
     check("savings_goals_target_positive", sql`${t.targetAmount} > 0`),
-    check("savings_goals_status_valid", sql`${t.status} in ('active','completed','archived')`),
+    check(
+      "savings_goals_status_valid",
+      sql`${t.status} in ('active','completed','archived')`,
+    ),
   ],
 ).enableRLS();
 
@@ -473,18 +666,28 @@ export const savingsContributions = pgTable(
       .notNull()
       .references(() => savingsGoals.id, { onDelete: "cascade" }),
     /** Deposits create an expense transaction (savings-transfer); withdrawals create none. */
-    kind: text("kind").$type<"deposit" | "withdrawal">().notNull().default("deposit"),
+    kind: text("kind")
+      .$type<"deposit" | "withdrawal">()
+      .notNull()
+      .default("deposit"),
     amount: money("amount").notNull(),
     date: date("date", { mode: "string" }).notNull(),
     notes: text("notes"),
-    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    transactionId: uuid("transaction_id").references(() => transactions.id, {
+      onDelete: "restrict",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     index("savings_contributions_goal_date_idx").on(t.goalId, t.date),
     index("savings_contributions_user_idx").on(t.userId),
     check("savings_contributions_amount_positive", sql`${t.amount} > 0`),
-    check("savings_contributions_kind_valid", sql`${t.kind} in ('deposit','withdrawal')`),
+    check(
+      "savings_contributions_kind_valid",
+      sql`${t.kind} in ('deposit','withdrawal')`,
+    ),
   ],
 ).enableRLS();
 

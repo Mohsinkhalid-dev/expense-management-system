@@ -68,7 +68,7 @@ describe("credit cards", () => {
     expect((await listStatements(TEST_USER_ID, cardId, d(26)))[0].derivedStatus).toBe("overdue");
   });
 
-  it("market payment applies the fee, reduces outstanding by the amount and records total paid", async () => {
+  it("market payment keeps the outstanding (card is swiped back) and expenses only the fee; own-funds payment lowers it", async () => {
     const { id: cardId } = await makeCard({ marketFeePercent: 2.5, outstandingBalance: 0 });
     const { id: statementId } = expectOk(
       await createStatement({ cardId, periodMonth: period.month, periodYear: period.year, statementDate: d(5), dueDate: d(25), totalDue: 50000, minimumDue: null, syncOutstanding: true }),
@@ -76,27 +76,33 @@ describe("credit cards", () => {
     const pay = expectOk(await createCardPayment({ cardId, statementId, amount: 20000, paymentDate: d(10), method: "market" }));
     expect(pay).toMatchObject({ feeAmount: 500, totalPaid: 20500 });
 
+    // The agent settled Rs 20,000 of the bill but swiped the card for it, so the balance owed is unchanged.
     const card = await getCard(TEST_USER_ID, cardId);
-    expect(card!.outstandingBalance).toBe(30000);
+    expect(card!.outstandingBalance).toBe(50000);
     const [trx] = await listTransactions(TEST_USER_ID, { period });
-    expect(trx).toMatchObject({ amount: 20500, sourceType: "credit_card_payment", sourceId: pay.id });
+    expect(trx).toMatchObject({ amount: 500, sourceType: "credit_card_payment", sourceId: pay.id });
     expect(trx.category?.slug).toBe("credit-card-payment");
     const [s] = await listStatements(TEST_USER_ID, cardId);
     expect(s).toMatchObject({ paidTotal: 20000, remaining: 30000, status: "unpaid" });
 
-    // Bank transfer: no fee. Paying the rest marks the statement paid.
+    // Bank transfer: own funds, no fee. Paying the rest marks the statement paid and lowers the balance.
     const second = expectOk(await createCardPayment({ cardId, statementId, amount: 30000, paymentDate: d(12), method: "bank_transfer" }));
     expect(second).toMatchObject({ feeAmount: 0, totalPaid: 30000 });
-    expect((await getCard(TEST_USER_ID, cardId))!.outstandingBalance).toBe(0);
+    expect((await getCard(TEST_USER_ID, cardId))!.outstandingBalance).toBe(20000);
     expect((await listStatements(TEST_USER_ID, cardId))[0]).toMatchObject({ status: "paid", paidOn: d(12), remaining: 0 });
-    expect((await getMonthlyTotals(TEST_USER_ID, period)).expenses).toBe(50500);
+    expect((await getMonthlyTotals(TEST_USER_ID, period)).expenses).toBe(30500);
     expect(await listPayments(TEST_USER_ID, cardId)).toHaveLength(2);
 
-    // Deleting a payment restores outstanding, removes its expense and reopens the statement.
+    // Deleting the own-funds payment restores the balance, removes its expense and reopens the statement.
     expectOk(await deleteCardPayment(second.id));
-    expect((await getCard(TEST_USER_ID, cardId))!.outstandingBalance).toBe(30000);
+    expect((await getCard(TEST_USER_ID, cardId))!.outstandingBalance).toBe(50000);
     expect((await listStatements(TEST_USER_ID, cardId))[0]).toMatchObject({ status: "unpaid", paidOn: null, remaining: 30000 });
     expect(await listTransactions(TEST_USER_ID, { period })).toHaveLength(1);
+
+    // Deleting the market payment removes only its fee expense; the balance was never lowered.
+    expectOk(await deleteCardPayment(pay.id));
+    expect((await getCard(TEST_USER_ID, cardId))!.outstandingBalance).toBe(50000);
+    expect(await listTransactions(TEST_USER_ID, { period })).toHaveLength(0);
   });
 
   it("outstanding never goes below zero and updateStatement re-syncs", async () => {

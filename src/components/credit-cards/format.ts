@@ -13,6 +13,11 @@ export function isCardTab(value: unknown): value is CardTab {
   return typeof value === "string" && (CARD_TABS as readonly string[]).includes(value);
 }
 
+/** Badge for a statement: a paid statement settled through a market agent reads "Agent paid". */
+export function statementBadge(s: { derivedStatus: "paid" | "unpaid" | "overdue"; paidViaAgent: boolean }): "paid" | "agent_paid" | "unpaid" | "overdue" {
+  return s.derivedStatus === "paid" && s.paidViaAgent ? "agent_paid" : s.derivedStatus;
+}
+
 /** "HBL •••• 1234" — never more than the last four digits (US4.1 AC5). */
 export function cardTitle(card: Pick<CardDto, "bankShortName" | "lastFour">): string {
   return `${card.bankShortName} •••• ${card.lastFour}`;

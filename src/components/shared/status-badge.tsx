@@ -1,8 +1,9 @@
-import { AlertCircle, Check, Clock } from "lucide-react";
+import { AlertCircle, Check, Clock, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type BadgeStatus =
   | "paid"
+  | "agent_paid"
   | "unpaid"
   | "overdue"
   | "active"
@@ -13,6 +14,7 @@ export type BadgeStatus =
 
 const LABEL: Record<BadgeStatus, string> = {
   paid: "Paid",
+  agent_paid: "Agent paid",
   unpaid: "Unpaid",
   overdue: "Overdue",
   active: "Active",
@@ -24,16 +26,17 @@ const LABEL: Record<BadgeStatus, string> = {
 
 const STYLE: Record<BadgeStatus, string> = {
   paid: "bg-status-paid-bg text-status-paid-fg",
+  agent_paid: "bg-status-paid-bg text-status-paid-fg",
   unpaid: "bg-status-unpaid-bg text-status-unpaid-fg",
   overdue: "bg-status-overdue-bg text-status-overdue-fg font-semibold",
-  active: "bg-status-neutral-bg text-status-neutral-fg",
+  active: "bg-status-paid-bg text-status-paid-fg",
   inactive: "bg-status-neutral-bg text-status-neutral-fg",
   closed: "bg-status-neutral-bg text-status-neutral-fg",
   completed: "bg-status-paid-bg text-status-paid-fg",
   archived: "bg-status-neutral-bg text-status-neutral-fg",
 };
 
-const ICON = { paid: Check, unpaid: Clock, overdue: AlertCircle } as const;
+const ICON = { paid: Check, agent_paid: Store, unpaid: Clock, overdue: AlertCircle } as const;
 
 export function StatusBadge({
   status,

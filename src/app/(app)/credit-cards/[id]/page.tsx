@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarClock, CalendarDays, CreditCard, Percent, Receipt, Wallet } from "lucide-react";
+import { ArrowLeft, CalendarClock, CalendarDays, CreditCard, Percent, Receipt, Store, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { dueLabel, formatDate, todayISO } from "@/lib/dates";
 import { formatPercent, round2 } from "@/lib/money";
@@ -50,6 +50,8 @@ export default async function CardDetailPage({
   const paidThisYear = payments.filter((p) => p.paymentDate.startsWith(year));
   const paidTotal = round2(paidThisYear.reduce((sum, p) => sum + p.totalPaid, 0));
   const feesTotal = round2(paidThisYear.reduce((sum, p) => sum + p.feeAmount, 0));
+  const viaAgent = paidThisYear.filter((p) => p.method === "market");
+  const agentPaid = round2(viaAgent.reduce((sum, p) => sum + p.amount, 0));
   const utilisationTone = percent >= 90 ? "negative" : percent >= 70 ? "warning" : "info";
 
   return (
@@ -80,7 +82,7 @@ export default async function CardDetailPage({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Outstanding"
-          value={<Money value={card.outstandingBalance} tone="neutral" />}
+          value={<Money value={card.outstandingBalance} tone="neutral" owed />}
           icon={CreditCard}
           tone="warning"
           hint={
@@ -143,6 +145,15 @@ export default async function CardDetailPage({
         />
         <StatCard label="Market fee" value={formatPercent(card.marketFeePercent)} hint="Charged on market-agent payments" />
         <StatCard
+          label="Reward points"
+          value={<span className="tabular-nums">{card.pointsRemaining.toLocaleString("en-PK")}</span>}
+          hint={
+            card.rewardPoints > 0
+              ? `${card.pointsUsed.toLocaleString("en-PK")} of ${card.rewardPoints.toLocaleString("en-PK")} used${card.pointsExpiry ? ` · expire ${formatDate(card.pointsExpiry)}` : ""}`
+              : "No points recorded"
+          }
+        />
+        <StatCard
           label={`Paid in ${year}`}
           value={<Money value={paidTotal} tone="neutral" />}
           icon={Receipt}
@@ -153,6 +164,22 @@ export default async function CardDetailPage({
               </>
             ) : (
               "No payments this year"
+            )
+          }
+        />
+        <StatCard
+          label={`Via market agent in ${year}`}
+          value={<Money value={agentPaid} tone="neutral" />}
+          icon={Store}
+          tone={viaAgent.length ? "warning" : undefined}
+          hint={
+            viaAgent.length ? (
+              <>
+                {viaAgent.length} of {paidThisYear.length} {paidThisYear.length === 1 ? "payment" : "payments"} · agent fees{" "}
+                <Money value={feesTotal} tone="neutral" />
+              </>
+            ) : (
+              "No agent payments this year"
             )
           }
         />

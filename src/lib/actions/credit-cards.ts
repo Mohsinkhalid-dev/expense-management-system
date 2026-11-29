@@ -9,7 +9,7 @@ import { requireUserId } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getBank } from "@/lib/banks";
 import { requireCategoryId } from "@/lib/queries/categories";
-import { percentOf, round2 } from "@/lib/money";
+import { formatMoney, percentOf, round2 } from "@/lib/money";
 import {
   cardPaymentInputSchema,
   confirmDocumentSchema,
@@ -39,13 +39,21 @@ function cardValues(v: ReturnType<typeof creditCardInputSchema.parse>) {
   return {
     bankCode: v.bankCode,
     lastFour: v.lastFour,
+    cardNetwork: v.cardNetwork,
+    expiryMonth: v.expiryMonth,
+    expiryYear: v.expiryYear,
     cardholderName: v.cardholderName,
     creditLimit: v.creditLimit,
     outstandingBalance: v.outstandingBalance,
     billingDay: v.billingDay,
     dueDay: v.dueDay,
     annualFee: v.annualFee,
+    annualFeeMonth: v.annualFeeMonth,
     marketFeePercent: v.marketFeePercent,
+    marketAgentName: v.marketAgentName,
+    rewardPoints: v.rewardPoints,
+    pointsUsed: v.pointsUsed,
+    pointsExpiry: v.pointsExpiry,
     isActive: v.isActive,
     notes: v.notes,
   };
@@ -174,6 +182,13 @@ async function syncStatementStatus(tx: Tx, statementId: string, paidOnIfPaid: st
     .where(eq(creditCardStatements.id, statementId));
 }
 
+/** Utilisation is capped at 100%: a statement that would push the balance past the limit is refused. */
+function overLimit(creditLimit: number) {
+  return new ActionError(`Statement total exceeds the card's credit limit (${formatMoney(creditLimit)}). Raise the limit on the card or untick "Set card outstanding".`, {
+    totalDue: ["Exceeds the credit limit"],
+  });
+}
+
 export async function createStatement(input: StatementInput): Promise<ActionResult<{ id: string }>> {
   return run("createStatement", async () => {
     const userId = await requireUserId();
@@ -193,6 +208,7 @@ export async function createStatement(input: StatementInput): Promise<ActionResu
         columns: { id: true },
       });
       if (dup) throw new ActionError("A statement for that month already exists for this card.", { periodMonth: ["Already exists"] });
+      if (v.syncOutstanding && v.totalDue > card.creditLimit) throw overLimit(card.creditLimit);
       const [row] = await tx
         .insert(creditCardStatements)
         .values({
@@ -234,7 +250,8 @@ export async function updateStatement(id: string, input: StatementInput): Promis
         .where(and(eq(creditCardStatements.id, id), eq(creditCardStatements.userId, userId)));
       if (!s) throw new ActionError(NOT_FOUND);
       // Lock order everywhere: card first, then statement.
-      await tx.select({ id: creditCards.id }).from(creditCards).where(eq(creditCards.id, s.cardId)).for("update");
+      const [card] = await tx.select({ id: creditCards.id, creditLimit: creditCards.creditLimit }).from(creditCards).where(eq(creditCards.id, s.cardId)).for("update");
+      if (v.syncOutstanding && card && v.totalDue > card.creditLimit) throw overLimit(card.creditLimit);
       await tx.select({ id: creditCardStatements.id }).from(creditCardStatements).where(eq(creditCardStatements.id, id)).for("update");
       const dup = await tx.query.creditCardStatements.findFirst({
         where: and(
@@ -319,9 +336,14 @@ export async function createCardPayment(input: CardPaymentInput): Promise<Action
         });
         if (!s) throw new ActionError("That statement does not belong to this card.", { statementId: ["Invalid statement"] });
       }
-      const feePercent = v.method === "market" ? (v.feePercent ?? card.marketFeePercent) : 0;
-      const feeAmount = v.method === "market" ? percentOf(v.amount, feePercent) : 0;
+      // Market agent: the agent settles the bill and immediately swipes the card for the same amount,
+      // so the balance owed does not move — the fee is the only money that really leaves the pocket.
+      // Bank transfer / cash: paid from the owner's own funds, so the balance drops by the amount.
+      const isMarket = v.method === "market";
+      const feePercent = isMarket ? (v.feePercent ?? card.marketFeePercent) : 0;
+      const feeAmount = isMarket ? percentOf(v.amount, feePercent) : 0;
       const totalPaid = round2(v.amount + feeAmount);
+      const expenseAmount = isMarket ? feeAmount : v.amount;
       const [payment] = await tx
         .insert(creditCardPayments)
         .values({
@@ -338,24 +360,32 @@ export async function createCardPayment(input: CardPaymentInput): Promise<Action
         })
         .returning({ id: creditCardPayments.id });
       const bank = getBank(card.bankCode);
-      const [trx] = await tx
-        .insert(transactions)
-        .values({
-          userId,
-          type: "expense",
-          categoryId,
-          amount: totalPaid,
-          date: v.paymentDate,
-          description: feeAmount > 0 ? `${bank.shortName} card payment (incl. ${feePercent}% market fee)` : `${bank.shortName} card payment`,
-          sourceType: "credit_card_payment",
-          sourceId: payment.id,
-        })
-        .returning({ id: transactions.id });
-      await tx.update(creditCardPayments).set({ transactionId: trx.id }).where(eq(creditCardPayments.id, payment.id));
-      await tx
-        .update(creditCards)
-        .set({ outstandingBalance: sql`greatest(0, ${creditCards.outstandingBalance} - ${v.amount})` })
-        .where(eq(creditCards.id, card.id));
+      let transactionId: string | null = null;
+      if (expenseAmount > 0) {
+        const [trx] = await tx
+          .insert(transactions)
+          .values({
+            userId,
+            type: "expense",
+            categoryId,
+            amount: expenseAmount,
+            date: v.paymentDate,
+            description: isMarket
+              ? `${bank.shortName} card bill via market agent — ${feePercent}% fee on ${formatMoney(v.amount)}`
+              : `${bank.shortName} card payment`,
+            sourceType: "credit_card_payment",
+            sourceId: payment.id,
+          })
+          .returning({ id: transactions.id });
+        transactionId = trx.id;
+        await tx.update(creditCardPayments).set({ transactionId }).where(eq(creditCardPayments.id, payment.id));
+      }
+      if (!isMarket) {
+        await tx
+          .update(creditCards)
+          .set({ outstandingBalance: sql`greatest(0, ${creditCards.outstandingBalance} - ${v.amount})` })
+          .where(eq(creditCards.id, card.id));
+      }
       if (v.statementId) await syncStatementStatus(tx, v.statementId, v.paymentDate);
       return { id: payment.id, feeAmount, totalPaid };
     });
@@ -379,10 +409,13 @@ export async function deleteCardPayment(id: string): Promise<ActionResult> {
       await tx.select().from(creditCards).where(eq(creditCards.id, p.cardId)).for("update");
       await tx.delete(creditCardPayments).where(eq(creditCardPayments.id, id));
       if (p.transactionId) await tx.delete(transactions).where(and(eq(transactions.id, p.transactionId), eq(transactions.userId, userId)));
-      await tx
-        .update(creditCards)
-        .set({ outstandingBalance: sql`${creditCards.outstandingBalance} + ${p.amount}` })
-        .where(eq(creditCards.id, p.cardId));
+      // A market-agent payment never lowered the balance, so there is nothing to restore.
+      if (p.method !== "market") {
+        await tx
+          .update(creditCards)
+          .set({ outstandingBalance: sql`${creditCards.outstandingBalance} + ${p.amount}` })
+          .where(eq(creditCards.id, p.cardId));
+      }
       if (p.statementId) await syncStatementStatus(tx, p.statementId, null);
       return p.cardId;
     });

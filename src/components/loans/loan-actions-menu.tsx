@@ -1,10 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Archive, EllipsisVertical, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { useProgressRouter } from "@/components/layout/navigation-progress";
+import {
+  Archive,
+  BadgeCheck,
+  EllipsisVertical,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
-import { countLoanTransactions, deleteLoan, setLoanStatus } from "@/lib/actions/loans";
+import {
+  countLoanTransactions,
+  deleteLoan,
+  setLoanStatus,
+} from "@/lib/actions/loans";
 import type { LoanDto } from "@/lib/queries/loans";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LoanDialog } from "./loan-dialog";
+import { SettleLoanDialog } from "./settle-loan-dialog";
 import { loanDisplayName } from "./loan-helpers";
 
 type DeleteCounts = { payments: number } | null;
@@ -33,8 +45,9 @@ export function LoanActionsMenu({
   afterDelete?: "refresh" | "navigate";
   className?: string;
 }) {
-  const router = useRouter();
+  const router = useProgressRouter();
   const [editing, setEditing] = useState(false);
+  const [settling, setSettling] = useState(false);
   const [closing, setClosing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [counts, setCounts] = useState<DeleteCounts>(null);
@@ -94,14 +107,22 @@ export function LoanActionsMenu({
   const name = loanDisplayName(loan);
   const deleteDescription = counts
     ? `This permanently deletes ${name}, its ${loan.totalInstallments} ${loan.totalInstallments === 1 ? "installment" : "installments"} and ${describePayments(counts.payments)}.` +
-      (loan.paidInstallments > 0 && loan.status === "active" ? " Prefer to keep the history? Close the loan instead." : "")
+      (loan.paidInstallments > 0 && loan.status === "active"
+        ? " Prefer to keep the history? Close the loan instead."
+        : "")
     : "Counting linked expense transactions…";
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className={className} aria-label={`Actions for ${name}`} disabled={reopenPending}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={className}
+            aria-label={`Actions for ${name}`}
+            disabled={reopenPending}
+          >
             <EllipsisVertical className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -110,6 +131,12 @@ export function LoanActionsMenu({
             <Pencil className="size-4" aria-hidden />
             Edit
           </DropdownMenuItem>
+          {loan.status === "active" && loan.monthsRemaining > 0 ? (
+            <DropdownMenuItem onSelect={() => setSettling(true)}>
+              <BadgeCheck className="size-4" aria-hidden />
+              Settle early
+            </DropdownMenuItem>
+          ) : null}
           {loan.status === "active" ? (
             <DropdownMenuItem onSelect={() => setClosing(true)}>
               <Archive className="size-4" aria-hidden />
@@ -129,7 +156,16 @@ export function LoanActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <LoanDialog open={editing} onOpenChange={setEditing} initial={editing ? loan : null} />
+      <LoanDialog
+        open={editing}
+        onOpenChange={setEditing}
+        initial={editing ? loan : null}
+      />
+      <SettleLoanDialog
+        open={settling}
+        onOpenChange={setSettling}
+        loan={loan}
+      />
 
       <ConfirmDialog
         confirmDisabled={counts === null}

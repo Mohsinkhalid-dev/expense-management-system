@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, addMonthsClamped, dateForDay, dayOfMonthOrEnd, daysUntil, dueLabel, monthRange, parsePeriod, shiftPeriod } from "@/lib/dates";
+import {
+  addDaysISO,
+  addMonthsClamped,
+  dateForDay,
+  dayOfMonthOrEnd,
+  daysUntil,
+  dueLabel,
+  monthRange,
+  parsePeriod,
+  shiftPeriod,
+} from "@/lib/dates";
 import { formatMoney, parseMoney, percentOf, round2 } from "@/lib/money";
 import { deriveStatus } from "@/lib/status";
-import { bankLogoSources, bankMonogram, getBank } from "@/lib/banks";
+import {
+  bankLogoSources,
+  bankMonogram,
+  findLenderByName,
+  getBank,
+} from "@/lib/banks";
 
 describe("dates", () => {
   it("clamps day-of-month arithmetic", () => {
@@ -16,9 +31,18 @@ describe("dates", () => {
     expect(dayOfMonthOrEnd("2026-02-28")).toBe(31);
   });
   it("computes month ranges and shifts periods", () => {
-    expect(monthRange({ month: 2, year: 2026 })).toEqual({ start: "2026-02-01", end: "2026-02-28" });
-    expect(shiftPeriod({ month: 12, year: 2026 }, 1)).toEqual({ month: 1, year: 2027 });
-    expect(shiftPeriod({ month: 1, year: 2026 }, -1)).toEqual({ month: 12, year: 2025 });
+    expect(monthRange({ month: 2, year: 2026 })).toEqual({
+      start: "2026-02-01",
+      end: "2026-02-28",
+    });
+    expect(shiftPeriod({ month: 12, year: 2026 }, 1)).toEqual({
+      month: 1,
+      year: 2027,
+    });
+    expect(shiftPeriod({ month: 1, year: 2026 }, -1)).toEqual({
+      month: 12,
+      year: 2025,
+    });
   });
   it("parses period params with safe fallbacks", () => {
     const p = parsePeriod("13", "abc");
@@ -68,11 +92,51 @@ describe("banks", () => {
     expect(bankLogoSources(getBank("other"))).toEqual([]);
     process.env.NEXT_PUBLIC_LOCAL_BANK_LOGOS = "hbl";
     const hbl = bankLogoSources(getBank("hbl"));
-    expect(hbl[0]).toBe("/banks/hbl.svg");
+    expect(hbl[0]).toBe("/banks/hbl.png");
     delete process.env.NEXT_PUBLIC_LOCAL_BANK_LOGOS;
-    expect(bankLogoSources(getBank("hbl"))[0]).toContain("google.com/s2/favicons");
+    expect(bankLogoSources(getBank("hbl"))[0]).toContain(
+      "google.com/s2/favicons",
+    );
     expect(hbl.some((s) => s.includes("google.com/s2/favicons"))).toBe(true);
+    // Bundled logos are tried first without any env configuration.
+    expect(bankLogoSources(getBank("alfalah"))[0]).toBe("/banks/alfalah.png");
+    expect(bankLogoSources(getBank("ubl"))[0]).toBe("/banks/ubl.png");
+    for (const code of [
+      "afzal-electronics",
+      "naeem-electronics",
+      "qistbazaar",
+      "kistpay",
+    ]) {
+      expect(bankLogoSources(getBank(code))[0]).toBe(`/banks/${code}.png`);
+    }
+    expect(findLenderByName(" afzal electronics ")?.code).toBe(
+      "afzal-electronics",
+    );
+    expect(findLenderByName("UBL")?.code).toBe("ubl");
+    expect(findLenderByName("Some Shop")).toBeUndefined();
+    expect(getBank("samba").code).toBe("other");
     expect(bankMonogram(getBank("hbl"))).toBe("HBL");
     expect(bankMonogram(getBank("alfalah"))).toBe("ALF");
+  });
+});
+
+describe("card network", () => {
+  it("detects the network, validates the checksum and keeps only the last four", async () => {
+    const {
+      detectCardNetwork,
+      isValidCardNumber,
+      lastFourOf,
+      formatCardNumber,
+    } = await import("@/lib/card-network");
+    expect(detectCardNetwork("4111 1111 1111 1111")).toBe("visa");
+    expect(detectCardNetwork("5555555555554444")).toBe("mastercard");
+    expect(detectCardNetwork("2221000000000009")).toBe("mastercard");
+    expect(detectCardNetwork("3566002020360505")).toBe("other");
+    expect(detectCardNetwork("")).toBeNull();
+    expect(isValidCardNumber("4111111111111111")).toBe(true);
+    expect(isValidCardNumber("4111111111111112")).toBe(false);
+    expect(isValidCardNumber("4111")).toBe(false);
+    expect(lastFourOf("4111 1111 1111 1111")).toBe("1111");
+    expect(formatCardNumber("5555555555554444")).toBe("5555 5555 5555 4444");
   });
 });

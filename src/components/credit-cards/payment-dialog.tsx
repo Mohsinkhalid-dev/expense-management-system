@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { applyFieldErrors } from "@/lib/forms";
 import { cardTitle, periodShort } from "./format";
@@ -95,8 +95,11 @@ export function PaymentDialog({
   const feePercent = typeof feePercentValue === "number" && Number.isFinite(feePercentValue) ? feePercentValue : card.marketFeePercent;
   const fee = isMarket ? percentOf(safeAmount, feePercent) : 0;
   const totalPaid = round2(safeAmount + fee);
-  const outstandingAfter = Math.max(0, round2(card.outstandingBalance - safeAmount));
-  const exceeds = safeAmount > card.outstandingBalance;
+  // Market agent: bill is settled but the card is swiped straight back for the amount, so the
+  // balance owed stays put and only the fee is an expense. Own funds: the balance drops.
+  const outstandingAfter = isMarket ? card.outstandingBalance : Math.max(0, round2(card.outstandingBalance - safeAmount));
+  const expenseRecorded = isMarket ? fee : safeAmount;
+  const exceeds = !isMarket && safeAmount > card.outstandingBalance;
 
   return (
     <ResponsiveDialog
@@ -123,27 +126,29 @@ export function PaymentDialog({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Apply to statement</FormLabel>
-                <Select value={field.value || NO_STATEMENT} onValueChange={onStatementChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a statement" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {unpaid.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {periodShort(s.periodMonth, s.periodYear)} · <Money value={s.remaining} tone="neutral" /> remaining
-                      </SelectItem>
-                    ))}
-                    {paid.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {periodShort(s.periodMonth, s.periodYear)} · Paid
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={NO_STATEMENT}>No statement</SelectItem>
-                  </SelectContent>
-                </Select>
-                {statements.length === 0 ? <FormDescription>No statements yet — the payment still reduces the outstanding balance.</FormDescription> : null}
+                <FormControl>
+                  <SearchableSelect
+                    value={field.value || NO_STATEMENT}
+                    onValueChange={onStatementChange}
+                    placeholder="Select a statement"
+                    searchPlaceholder="Search statements…"
+                    options={[
+                      ...unpaid.map((s) => ({
+                        value: s.id,
+                        label: `${periodShort(s.periodMonth, s.periodYear)} · ${formatMoney(s.remaining)} remaining`,
+                      })),
+                      ...paid.map((s) => ({ value: s.id, label: `${periodShort(s.periodMonth, s.periodYear)} · Paid` })),
+                      { value: NO_STATEMENT, label: "No statement" },
+                    ]}
+                  />
+                </FormControl>
+                {statements.length === 0 ? (
+                  <FormDescription>
+                    {isMarket
+                      ? "No statements yet — the fee is still recorded; the outstanding stays as it is."
+                      : "No statements yet — the payment still reduces the outstanding balance."}
+                  </FormDescription>
+                ) : null}
                 <FormMessage />
               </FormItem>
             )}
@@ -159,7 +164,7 @@ export function PaymentDialog({
                   <MoneyInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} placeholder="0" autoFocus />
                 </FormControl>
                 <FormDescription>
-                  Outstanding: <Money value={card.outstandingBalance} tone="neutral" />
+                  Outstanding: <Money value={card.outstandingBalance} tone="neutral" owed />
                 </FormDescription>
                 {exceeds ? (
                   <p className="text-xs text-warning">
@@ -191,20 +196,15 @@ export function PaymentDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Method</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select a method" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {PAYMENT_METHODS.map((m) => (
-                        <SelectItem key={m} value={m}>
-                          {PAYMENT_METHOD_LABEL[m]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <SearchableSelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      placeholder="Select a method"
+                      searchable={false}
+                      options={PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABEL[m] }))}
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -245,9 +245,17 @@ export function PaymentDialog({
               </div>
               <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                 <span>Outstanding after payment</span>
-                <Money value={outstandingAfter} tone="neutral" />
+                <Money value={outstandingAfter} tone="neutral" owed />
               </div>
-              <p className="pt-1 text-xs text-muted-foreground">The expense recorded equals the total paid (amount + fee).</p>
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>Expense recorded</span>
+                <Money value={expenseRecorded} tone="neutral" />
+              </div>
+              <p className="pt-1 text-xs text-muted-foreground">
+                {isMarket
+                  ? "The agent settles the bill and swipes the card for the same amount, so the outstanding stays as it is — only the fee is recorded as an expense."
+                  : "Paid from your own funds: the outstanding drops by the amount and the amount is recorded as an expense."}
+              </p>
             </div>
           ) : null}
 

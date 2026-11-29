@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useProgressRouter } from "@/components/layout/navigation-progress";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { copyBillsToNextMonth } from "@/lib/actions/bills";
@@ -37,7 +37,7 @@ export function CopyBillsButton({
   showViewAction?: boolean;
   className?: string;
 }) {
-  const router = useRouter();
+  const router = useProgressRouter();
   const [open, setOpen] = useState(false);
   const [, startTransition] = useTransition();
   const target = shiftPeriod(from, 1);
@@ -45,7 +45,9 @@ export function CopyBillsButton({
 
   function onClick() {
     if (bills.length === 0) {
-      toast.info(`Nothing to copy — no bills in ${periodLabel(from)} are marked recurring.`);
+      toast.info(
+        `Nothing to copy — no bills in ${periodLabel(from)} are marked recurring.`,
+      );
       return;
     }
     setOpen(true);
@@ -59,11 +61,15 @@ export function CopyBillsButton({
     }
     const { created, skipped } = result.data;
     if (created === 0 && skipped === 0) {
-      toast.info(`Nothing to copy — no bills in ${periodLabel(from)} are marked recurring.`);
+      toast.info(
+        `Nothing to copy — no bills in ${periodLabel(from)} are marked recurring.`,
+      );
       return;
     }
     if (created === 0) {
-      toast.info(`${skipped === 1 ? "That bill already exists" : `All ${skipped} bills already exist`} in ${periodLabel(target)} — nothing copied.`);
+      toast.info(
+        `${skipped === 1 ? "That bill already exists" : `All ${skipped} bills already exist`} in ${periodLabel(target)} — nothing copied.`,
+      );
       return;
     }
     const message =
@@ -71,7 +77,11 @@ export function CopyBillsButton({
       (skipped ? ` · ${skipped} skipped (already there)` : "");
     toast.success(message, {
       action: showViewAction
-        ? { label: "View", onClick: () => router.push(`/bills?month=${target.month}&year=${target.year}`) }
+        ? {
+            label: "View",
+            onClick: () =>
+              router.push(`/bills?month=${target.month}&year=${target.year}`),
+          }
         : undefined,
     });
     startTransition(() => router.refresh());
@@ -80,7 +90,12 @@ export function CopyBillsButton({
   const n = bills.length;
   return (
     <>
-      <Button variant={variant} onClick={onClick} aria-label={text} className={className}>
+      <Button
+        variant={variant}
+        onClick={onClick}
+        aria-label={text}
+        className={className}
+      >
         <Copy className="size-4" aria-hidden />
         <span className={cn(compact && "hidden sm:inline")}>{text}</span>
       </Button>
@@ -99,7 +114,9 @@ export function CopyBillsButton({
 
 /** "Hostel rent (Rs 18,000), PTCL internet (Rs 2,500) and 2 more." */
 function previewList(bills: CopyBillItem[]) {
-  const shown = bills.slice(0, 4).map((b) => `${b.title} (${formatMoney(b.amount)})`);
+  const shown = bills
+    .slice(0, 4)
+    .map((b) => `${b.title} (${formatMoney(b.amount)})`);
   const more = bills.length - shown.length;
   if (more > 0) return `${shown.join(", ")} and ${more} more.`;
   if (shown.length === 1) return `${shown[0]}.`;

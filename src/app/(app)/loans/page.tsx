@@ -18,6 +18,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
 
   const [loans, summary] = await Promise.all([listLoans(user.id, { includeClosed }), getLoansSummary(user.id)]);
   const closedCount = loans.filter((l) => l.status === "closed").length;
+  const defaultBorrowerName = (user.user_metadata?.display_name as string | undefined) || undefined;
 
   return (
     <div className="space-y-6">
@@ -27,7 +28,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
         actions={
           <>
             <ShowClosedToggle checked={includeClosed} />
-            <AddLoanButton />
+            <AddLoanButton defaultBorrowerName={defaultBorrowerName} />
           </>
         }
       />

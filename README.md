@@ -152,15 +152,20 @@ curl -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/reminders?force=
 
 ## Bank logos
 
-After adding files to `public/banks/`, set `NEXT_PUBLIC_LOCAL_BANK_LOGOS` to the bank codes you added (e.g. `hbl,meezan`) or `*`; otherwise local files are not probed and the favicon services + monogram fallback are used.
+`public/banks/alfalah.png`, `public/banks/ubl.png` and the installment-store icons (`afzal-electronics`,
+`naeem-electronics`, `qistbazaar`, `kistpay`) ship with the app and are always tried first — see `BUNDLED_LOGO_CODES` in `src/lib/banks.ts`.
+After adding further files to `public/banks/`, either add the code there or set
+`NEXT_PUBLIC_LOCAL_BANK_LOGOS` to the codes you added (e.g. `hbl,meezan`) or `*`; otherwise local files
+are not probed and the favicon services + monogram fallback are used.
 
 Registry: `src/lib/banks.ts` (codes `alfalah`, `faysal`, `bop`, `js`, `ubl`, `meezan`, `hbl`, `mcb`,
-`abl`, `askari`, `nbp`, `scb`, `silk`, `soneri`, `bankislami`, `dib`, `habibmetro`, `albaraka`, `sindh`,
-`samba`, `other`). `BankLogo` (`src/components/shared/bank-logo.tsx`) tries sources in order and moves
+`abl`, `askari`, `nbp`, `scb`, `soneri`, `bankislami`, `dib`, `habibmetro`, `albaraka`; a card whose code
+has since been removed from the list still renders as "Other bank" with a monogram).
+`BankLogo` (`src/components/shared/bank-logo.tsx`) tries sources in order and moves
 to the next on any image error, so a broken image is never shown:
 
-1. `public/banks/<code>.svg`, then `public/banks/<code>.png` — **drop an official logo here to override
-   everything else** (create the `public/banks/` folder; it is served without auth).
+1. `public/banks/<code>.png`, then `public/banks/<code>.svg` — **drop an official logo here to override
+   everything else** (the folder is served without auth).
 2. `https://img.logo.dev/<domain>` — only when `NEXT_PUBLIC_LOGO_DEV_TOKEN` is set (free tier).
 3. Google favicon service, then DuckDuckGo icon service (best-effort).
 4. Brand-coloured monogram (`bankMonogram()`), e.g. `HBL`, `MEE`, `?` for "Other bank".

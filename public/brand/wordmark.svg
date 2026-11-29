@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1700 320" width="1700" height="320" role="img" aria-label="Expense Manager">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a78d6"/><stop offset="1" stop-color="#1c5cab"/></linearGradient>
+  </defs>
+  <g transform="translate(0 0) scale(0.3125)">
+    <rect width="1024" height="1024" rx="225" fill="url(#bg)"/>
+    <rect x="230" y="330" width="564" height="364" rx="64" fill="#ffffff"/>
+    <rect x="230" y="420" width="564" height="14" fill="#1c5cab" opacity="0.18"/>
+    <rect x="610" y="450" width="184" height="124" rx="44" fill="#1c5cab"/>
+    <circle cx="702" cy="512" r="30" fill="#ffffff"/>
+  </g>
+  <text x="380" y="205" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="150" font-weight="650" letter-spacing="-4" fill="#18181b">Expense Manager</text>
+</svg>

@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { CreditCard } from "lucide-react";
 import { toast } from "sonner";
 import { createCard, updateCard } from "@/lib/actions/credit-cards";
-import { creditCardInputSchema, type CreditCardInput, type CreditCardValues } from "@/lib/validations/credit-cards";
+import { creditCardFieldsSchema, withinCreditLimit, type CreditCardValues } from "@/lib/validations/credit-cards";
 import type { CardDto } from "@/lib/queries/credit-cards";
 import { BANKS } from "@/lib/banks";
+import { cardDigits, detectCardNetwork, formatCardNumber, isValidCardNumber, lastFourOf } from "@/lib/card-network";
+import { CardNetworkIcon } from "@/components/shared/card-network-icon";
+import { MONTH_NAMES, addMonthsClamped, currentPeriod, dateForDay, daysUntil, isValidISODate } from "@/lib/dates";
+import { formatMoney, percentOf } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
 import { MoneyInput } from "@/components/shared/money-input";
 import { NumberInput } from "@/components/shared/number-input";
@@ -19,9 +25,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { applyFieldErrors } from "@/lib/forms";
+
+/**
+ * What the form holds: the server schema minus the stored identifiers, plus the full number the
+ * user types. The number is reduced to last-four + network in onSubmit and never leaves the browser.
+ */
+const cardFormSchema = creditCardFieldsSchema
+  .omit({ lastFour: true, cardNetwork: true })
+  .extend({ cardNumber: z.string() })
+  .check(withinCreditLimit);
+type CardFormInput = z.input<typeof cardFormSchema>;
+type CardFormValues = z.output<typeof cardFormSchema>;
+
+const EXPIRY_YEARS = Array.from({ length: 16 }, (_, i) => new Date().getFullYear() - 1 + i);
 
 export function CardDialog({
   open,
@@ -39,19 +58,51 @@ export function CardDialog({
   const [pending, startTransition] = useTransition();
   const isEdit = Boolean(initial);
 
-  const form = useForm<CreditCardInput, unknown, CreditCardValues>({
-    resolver: zodResolver(creditCardInputSchema),
+  const form = useForm<CardFormInput, unknown, CardFormValues>({
+    resolver: zodResolver(cardFormSchema),
     defaultValues: blankValues(defaultCardholderName),
   });
 
+  // The card stores a billing DAY and a due DAY; the form asks for two calendar dates and derives
+  // the days from them, so the user also sees how many days they get to pay.
+  const [dates, setDates] = useState<{ billing: string; due: string }>({ billing: "", due: "" });
+
   useEffect(() => {
     if (!open) return;
-    form.reset(initial ? fromCard(initial) : blankValues(defaultCardholderName));
+    function resetForm() {
+      form.reset(initial ? fromCard(initial) : blankValues(defaultCardholderName));
+      setDates(initial ? datesFromDays(initial.billingDay, initial.dueDay) : { billing: "", due: "" });
+    }
+    resetForm();
   }, [open, initial, defaultCardholderName, form]);
 
-  function onSubmit(values: CreditCardValues) {
+  function setDate(which: "billing" | "due", iso: string) {
+    const next = { ...dates, [which]: iso };
+    setDates(next);
+    const validate = form.formState.isSubmitted;
+    form.setValue(which === "billing" ? "billingDay" : "dueDay", isValidISODate(iso) ? Number(iso.slice(8, 10)) : Number.NaN, {
+      shouldValidate: validate,
+      shouldDirty: true,
+    });
+  }
+
+  const graceDays = isValidISODate(dates.billing) && isValidISODate(dates.due) ? daysUntil(dates.due, dates.billing) : null;
+
+  function onSubmit(values: CardFormValues) {
+    const { cardNumber, ...rest } = values;
+    const digits = cardDigits(cardNumber);
+    let identity: Pick<CreditCardValues, "lastFour" | "cardNetwork">;
+    if (digits.length === 0 && initial) {
+      identity = { lastFour: initial.lastFour, cardNetwork: initial.cardNetwork };
+    } else if (!isValidCardNumber(digits)) {
+      form.setError("cardNumber", { message: digits.length < 13 ? "Enter the full card number" : "That card number is not valid — check the digits" });
+      return;
+    } else {
+      identity = { lastFour: lastFourOf(digits), cardNetwork: detectCardNetwork(digits) ?? "other" };
+    }
+    const payload: CreditCardValues = { ...rest, ...identity };
     startTransition(async () => {
-      const result = initial ? await updateCard(initial.id, values) : await createCard(values);
+      const result = initial ? await updateCard(initial.id, payload) : await createCard(payload);
       if (!result.ok) {
         applyFieldErrors(form, result.fieldErrors);
         toast.error(result.error);
@@ -64,8 +115,33 @@ export function CardDialog({
   }
 
   const bankCode = useWatch({ control: form.control, name: "bankCode" });
-  const lastFour = useWatch({ control: form.control, name: "lastFour" });
+  const cardNumber = useWatch({ control: form.control, name: "cardNumber" }) ?? "";
+  const typedDigits = cardDigits(cardNumber);
+  const network = typedDigits ? detectCardNetwork(typedDigits) : (initial?.cardNetwork ?? null);
+  const lastFour = typedDigits.length >= 4 ? lastFourOf(typedDigits) : typedDigits ? "" : (initial?.lastFour ?? "");
+  const outstanding = useWatch({ control: form.control, name: "outstandingBalance" });
+  const feePercent = useWatch({ control: form.control, name: "marketFeePercent" });
+  const annualFee = useWatch({ control: form.control, name: "annualFee" });
+  const annualFeeMonth = useWatch({ control: form.control, name: "annualFeeMonth" });
   const bank = BANKS.find((b) => b.code === bankCode);
+  // Next statement that will carry the annual fee: this year's if that month is still ahead
+  // (or current), otherwise next year's.
+  const nextAnnualFee = (() => {
+    if (typeof annualFeeMonth !== "number" || !Number.isFinite(annualFeeMonth)) return null;
+    const now = currentPeriod();
+    const year = annualFeeMonth >= now.month ? now.year : now.year + 1;
+    const amount = Number.isFinite(annualFee) && annualFee > 0 ? ` · ${formatMoney(annualFee)}` : "";
+    return `${MONTH_NAMES[annualFeeMonth - 1]} ${year} statement${amount}`;
+  })();
+  const rewardPoints = useWatch({ control: form.control, name: "rewardPoints" });
+  const pointsUsed = useWatch({ control: form.control, name: "pointsUsed" });
+  const earned = Number.isFinite(rewardPoints) ? Number(rewardPoints) : 0;
+  const used = Number.isFinite(pointsUsed) ? Number(pointsUsed) : 0;
+  const pointsRemaining = earned - used;
+  const marketFee =
+    Number.isFinite(outstanding) && Number.isFinite(feePercent) && outstanding > 0 && feePercent > 0
+      ? percentOf(outstanding, feePercent)
+      : null;
 
   return (
     <ResponsiveDialog
@@ -73,7 +149,7 @@ export function CardDialog({
       onOpenChange={onOpenChange}
       title={isEdit ? "Edit card" : "Add card"}
       description={isEdit ? undefined : "Only the last four digits are stored. Amounts are in Pakistani Rupees."}
-      className="sm:max-w-lg"
+      className="sm:max-w-xl"
       footer={
         <div className="flex w-full gap-2 sm:justify-end">
           <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={() => onOpenChange(false)} disabled={pending}>
@@ -86,7 +162,7 @@ export function CardDialog({
       }
     >
       <Form {...form}>
-        <form id="card-form" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <form id="card-form" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" noValidate>
           {/* Live preview of the tile header (desktop only) */}
           <div className="hidden items-center gap-3 rounded-lg border bg-muted/40 p-3 md:flex" aria-hidden>
             {bank ? (
@@ -98,56 +174,64 @@ export function CardDialog({
             )}
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{bank?.name ?? "Pick a bank"}</p>
-              <p className="text-sm tabular-nums text-muted-foreground">•••• {lastFour || "····"}</p>
+              <p className="flex items-center gap-2 text-sm tabular-nums text-muted-foreground">
+                <CardNetworkIcon network={network} className="h-4" />
+                <span>•••• {lastFour || "····"}</span>
+              </p>
             </div>
           </div>
 
-          <FormField
-            control={form.control}
-            name="bankCode"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Bank</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a bank" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {BANKS.map((b) => (
-                      <SelectItem key={b.code} value={b.code}>
-                        <BankLogo bankCode={b.code} size={24} rounded="rounded-md" />
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[7rem_1fr]">
+          <FormSection title="Card details">
             <FormField
               control={form.control}
-              name="lastFour"
+              name="bankCode"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Last 4 digits</FormLabel>
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>Bank</FormLabel>
                   <FormControl>
-                    <Input
-                      inputMode="numeric"
-                      maxLength={4}
-                      pattern="\d{4}"
-                      autoComplete="off"
-                      placeholder="1234"
-                      className="tabular-nums"
-                      {...field}
-                      value={field.value ?? ""}
-                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    <SearchableSelect
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      placeholder="Select a bank"
+                      searchPlaceholder="Search banks…"
+                      options={BANKS.map((b) => ({
+                        value: b.code,
+                        label: b.name,
+                        keywords: b.shortName,
+                        icon: <BankLogo bankCode={b.code} size={24} rounded="rounded-md" />,
+                      }))}
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="cardNumber"
+              render={({ field }) => (
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>Card number</FormLabel>
+                  <FormControl>
+                    <div className="relative">
+                      <Input
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder={initial ? `•••• •••• •••• ${initial.lastFour} (type a new number to change)` : "1234 5678 9012 3456"}
+                        className="pr-14 tabular-nums"
+                        {...field}
+                        value={formatCardNumber(field.value ?? "")}
+                        onChange={(e) => field.onChange(cardDigits(e.target.value))}
+                      />
+                      <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center" aria-hidden>
+                        <CardNetworkIcon network={network} />
+                      </span>
+                    </div>
+                  </FormControl>
+                  <FormDescription>
+                    {network === "visa" ? "Visa" : network === "mastercard" ? "Mastercard" : "Visa / Mastercard is detected as you type"} · only the last 4
+                    digits are saved.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -165,9 +249,49 @@ export function CardDialog({
                 </FormItem>
               )}
             />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div data-slot="form-item" className="grid content-start gap-2">
+              <span className="text-sm font-medium">Card expiry</span>
+              <div className="grid grid-cols-2 gap-2">
+                <FormField
+                  control={form.control}
+                  name="expiryMonth"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="sr-only">Expiry month</FormLabel>
+                      <FormControl>
+                        <SearchableSelect
+                          value={typeof field.value === "number" && Number.isFinite(field.value) ? String(field.value) : ""}
+                          onValueChange={(v) => field.onChange(v ? Number(v) : Number.NaN)}
+                          placeholder="MM"
+                          searchPlaceholder="Month…"
+                          options={MONTH_NAMES.map((name, i) => ({ value: String(i + 1), label: `${String(i + 1).padStart(2, "0")} · ${name}` }))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="expiryYear"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="sr-only">Expiry year</FormLabel>
+                      <FormControl>
+                        <SearchableSelect
+                          value={typeof field.value === "number" && Number.isFinite(field.value) ? String(field.value) : ""}
+                          onValueChange={(v) => field.onChange(v ? Number(v) : Number.NaN)}
+                          placeholder="YYYY"
+                          searchPlaceholder="Year…"
+                          options={EXPIRY_YEARS.map((y) => ({ value: String(y), label: String(y) }))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </div>
             <FormField
               control={form.control}
               name="creditLimit"
@@ -190,24 +314,24 @@ export function CardDialog({
                   <FormControl>
                     <MoneyInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} placeholder="0" />
                   </FormControl>
-                  <FormDescription>What you currently owe. Statements and payments keep it updated.</FormDescription>
+                  <FormDescription>What you currently owe (never more than the limit).</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-          </div>
+          </FormSection>
 
-          <div className="grid grid-cols-2 gap-4">
+          <FormSection title="Billing & fees">
             <FormField
               control={form.control}
               name="billingDay"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Billing day</FormLabel>
+                  <FormLabel>Statement date</FormLabel>
                   <FormControl>
-                    <NumberInput min={1} max={31} step={1} placeholder="5" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                    <Input type="date" value={dates.billing} onChange={(e) => setDate("billing", e.target.value)} onBlur={field.onBlur} ref={field.ref} />
                   </FormControl>
-                  <FormDescription>Day of month</FormDescription>
+                  <FormDescription>Repeats on this day every month.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -217,18 +341,23 @@ export function CardDialog({
               name="dueDay"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Due day</FormLabel>
+                  <FormLabel>Payment due date</FormLabel>
                   <FormControl>
-                    <NumberInput min={1} max={31} step={1} placeholder="25" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                    <Input
+                      type="date"
+                      value={dates.due}
+                      min={dates.billing || undefined}
+                      onChange={(e) => setDate("due", e.target.value)}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                    />
                   </FormControl>
-                  <FormDescription>Day of month</FormDescription>
+                  <FormDescription>Repeats on this day every month.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <ReadOnlyField id="card-grace-days" label="Days to pay" hint="Statement date → due date" value={graceDays === null ? "" : `${graceDays} ${Math.abs(graceDays) === 1 ? "day" : "days"}`} />
             <FormField
               control={form.control}
               name="annualFee"
@@ -245,29 +374,114 @@ export function CardDialog({
             />
             <FormField
               control={form.control}
+              name="annualFeeMonth"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Fee charged in</FormLabel>
+                  <FormControl>
+                    <SearchableSelect
+                      value={typeof field.value === "number" && Number.isFinite(field.value) ? String(field.value) : ""}
+                      onValueChange={(v) => field.onChange(v ? Number(v) : Number.NaN)}
+                      placeholder="Month (optional)"
+                      searchPlaceholder="Search months…"
+                      options={MONTH_NAMES.map((name, i) => ({ value: String(i + 1), label: name }))}
+                    />
+                  </FormControl>
+                  <FormDescription>The month whose statement includes the fee.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <ReadOnlyField id="card-next-annual-fee" label="Next annual fee" hint="When the fee will next appear on a bill." value={nextAnnualFee ?? ""} />
+          </FormSection>
+
+          <FormSection title="Market payments">
+            <FormField
+              control={form.control}
               name="marketFeePercent"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Market fee %</FormLabel>
                   <FormControl>
-                    <NumberInput
-                      min={1}
-                      max={5}
-                      step={0.25}
-                      inputMode="decimal"
-                      placeholder="2"
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      ref={field.ref}
-                    />
+                    <NumberInput min={1} max={5} step={0.25} inputMode="decimal" placeholder="2" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
                   </FormControl>
-                  <FormDescription>Charged when paying through a market agent (1% to 5%).</FormDescription>
+                  <FormDescription>Charged by a market agent (1% to 5%).</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-          </div>
+            <ReadOnlyField
+              id="card-market-fee"
+              label="Market payment fee"
+              hint="Fee on the outstanding balance if paid through an agent."
+              value={marketFee === null ? "" : formatMoney(marketFee)}
+              placeholder="Rs 0"
+              numeric
+            />
+            <FormField
+              control={form.control}
+              name="marketAgentName"
+              render={({ field }) => (
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>Market agent name</FormLabel>
+                  <FormControl>
+                    <Input autoComplete="off" placeholder="e.g. Ali Mobile Shop" {...field} value={field.value ?? ""} />
+                  </FormControl>
+                  <FormDescription>Who you usually pay this card through (optional).</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </FormSection>
+
+          <FormSection title="Reward points">
+            <FormField
+              control={form.control}
+              name="rewardPoints"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Points earned</FormLabel>
+                  <FormControl>
+                    <NumberInput min={0} step={1} placeholder="0" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="pointsUsed"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Points used</FormLabel>
+                  <FormControl>
+                    <NumberInput min={0} step={1} placeholder="0" value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <ReadOnlyField
+              id="card-points-remaining"
+              label="Points remaining"
+              value={earned || used ? pointsRemaining.toLocaleString("en-PK") : ""}
+              numeric
+              className={pointsRemaining < 0 ? "text-money-negative" : undefined}
+            />
+            <FormField
+              control={form.control}
+              name="pointsExpiry"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Points expire on</FormLabel>
+                  <FormControl>
+                    <Input type="date" {...field} value={field.value ?? ""} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </FormSection>
 
           {isEdit ? (
             <FormField
@@ -306,34 +520,102 @@ export function CardDialog({
   );
 }
 
-function blankValues(cardholderName?: string): CreditCardInput {
+function blankValues(cardholderName?: string): CardFormInput {
   return {
     bankCode: "",
-    lastFour: "",
+    cardNumber: "",
+    expiryMonth: Number.NaN,
+    expiryYear: Number.NaN,
     cardholderName: cardholderName ?? "",
     creditLimit: Number.NaN,
     outstandingBalance: 0,
     billingDay: Number.NaN,
     dueDay: Number.NaN,
     annualFee: 0,
+    annualFeeMonth: Number.NaN,
     marketFeePercent: 2,
+    marketAgentName: "",
+    rewardPoints: Number.NaN,
+    pointsUsed: Number.NaN,
+    pointsExpiry: "",
     isActive: true,
     notes: "",
   };
 }
 
-function fromCard(card: CardDto): CreditCardInput {
+function fromCard(card: CardDto): CardFormInput {
   return {
     bankCode: card.bankCode,
-    lastFour: card.lastFour,
+    cardNumber: "",
+    expiryMonth: card.expiryMonth ?? Number.NaN,
+    expiryYear: card.expiryYear ?? Number.NaN,
     cardholderName: card.cardholderName,
     creditLimit: card.creditLimit,
     outstandingBalance: card.outstandingBalance,
     billingDay: card.billingDay,
     dueDay: card.dueDay,
     annualFee: card.annualFee,
+    annualFeeMonth: card.annualFeeMonth ?? Number.NaN,
     marketFeePercent: card.marketFeePercent,
+    marketAgentName: card.marketAgentName ?? "",
+    rewardPoints: card.rewardPoints,
+    pointsUsed: card.pointsUsed,
+    pointsExpiry: card.pointsExpiry ?? "",
     isActive: card.isActive,
     notes: card.notes ?? "",
   };
+}
+
+/** Calendar dates for an existing card's billing/due days: this month's statement, the due date that follows it. */
+function datesFromDays(billingDay: number, dueDay: number): { billing: string; due: string } {
+  const billing = dateForDay(currentPeriod(), billingDay);
+  const due = dueDay >= billingDay ? dateForDay(currentPeriod(), dueDay) : addMonthsClamped(billing, 1, dueDay);
+  return { billing, due };
+}
+
+/** A titled group of fields; children lay out two per row on sm+ (use `sm:col-span-2` for full width). */
+function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="space-y-3">
+      <legend className="mb-1 w-full border-b pb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</legend>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
+/** Derived, non-editable value shown like an input so it lines up with its neighbours. */
+function ReadOnlyField({
+  id,
+  label,
+  value,
+  hint,
+  placeholder = "—",
+  numeric = false,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  hint?: string;
+  placeholder?: string;
+  numeric?: boolean;
+  className?: string;
+}) {
+  return (
+    <div data-slot="form-item" className="grid content-start gap-2">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <Input
+        id={id}
+        readOnly
+        tabIndex={-1}
+        aria-live="polite"
+        value={value}
+        placeholder={placeholder}
+        className={cn("bg-muted/50 text-muted-foreground", numeric && "tabular-nums", className)}
+      />
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
 }

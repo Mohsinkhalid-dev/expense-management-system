@@ -55,7 +55,10 @@ export function pad2(n: number): string {
 }
 
 /** First and last ISO dates of a month. */
-export function monthRange({ month, year }: Period): { start: string; end: string } {
+export function monthRange({ month, year }: Period): {
+  start: string;
+  end: string;
+} {
   const start = `${year}-${pad2(month)}-01`;
   const end = format(endOfMonth(parseISO(start)), "yyyy-MM-dd");
   return { start, end };
@@ -89,9 +92,30 @@ export function daysUntil(iso: string, today: string = todayISO()): number {
   return differenceInCalendarDays(parseISO(iso), parseISO(today));
 }
 
-export function formatDate(iso: string | null | undefined, pattern = "d MMM yyyy"): string {
+export function formatDate(
+  iso: string | null | undefined,
+  pattern = "d MMM yyyy",
+): string {
   if (!iso) return "—";
   return format(parseISO(iso), pattern);
+}
+
+/** "29 Nov 2026, 4:05 pm" in Pakistan time, for timestamps (activity log). */
+export function formatDateTime(
+  value: string | Date | null | undefined,
+): string {
+  if (!value) return "—";
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: APP_TIMEZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(d);
 }
 
 export function isValidISODate(value: string): boolean {
@@ -123,7 +147,10 @@ export function addDaysISO(iso: string, n: number): string {
 export function addMonthsClamped(iso: string, n: number, day: number): string {
   const base = parseISO(iso);
   const target = addMonths(new Date(base.getFullYear(), base.getMonth(), 1), n);
-  return dateForDay({ month: target.getMonth() + 1, year: target.getFullYear() }, day);
+  return dateForDay(
+    { month: target.getMonth() + 1, year: target.getFullYear() },
+    day,
+  );
 }
 
 /** Day-of-month of `iso`, but 31 when `iso` is the last day of its month (so "end of month" survives copying). */

@@ -16,7 +16,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/shared/searchable-select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 
 import type { CategoryOption } from "@/lib/category-options";
@@ -139,33 +139,15 @@ export function TransactionDialog({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Category</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select a category" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {groups.map((g) =>
-                      g.label ? (
-                        <SelectGroup key={g.label}>
-                          <SelectLabel>{g.label}</SelectLabel>
-                          {g.items.map((o) => (
-                            <SelectItem key={o.id} value={o.id}>
-                              {o.name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : (
-                        g.items.map((o) => (
-                          <SelectItem key={o.id} value={o.id}>
-                            {o.name}
-                          </SelectItem>
-                        ))
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
+                <FormControl>
+                  <SearchableSelect
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    placeholder="Select a category"
+                    searchPlaceholder="Search categories…"
+                    options={groups.flatMap((g) => g.items.map((o) => ({ value: o.id, label: o.name, group: g.label })))}
+                  />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )}

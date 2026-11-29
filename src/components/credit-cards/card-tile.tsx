@@ -6,13 +6,13 @@ import type { CardDto } from "@/lib/queries/credit-cards";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { BankLogo } from "@/components/shared/bank-logo";
+import { CardNetworkIcon } from "@/components/shared/card-network-icon";
 import { Money } from "@/components/shared/money";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CardActionsMenu } from "./card-actions-menu";
 import { UtilisationBar } from "./utilisation-bar";
-import { cardTitle, utilisationPercent } from "./format";
+import { cardTitle, statementBadge, utilisationPercent } from "./format";
 
 /**
  * One card in the grid. The bank name is a stretched link covering the whole tile; the ⋯ menu
@@ -40,7 +40,15 @@ export function CardTile({ card, onEdit }: { card: CardDto; onEdit: () => void }
           >
             {card.bankName}
           </Link>
-          <p className="text-sm tabular-nums text-muted-foreground">•••• {card.lastFour}</p>
+          <p className="flex items-center gap-2 text-sm tabular-nums text-muted-foreground">
+            <CardNetworkIcon network={card.cardNetwork} className="h-4" />
+            <span>•••• {card.lastFour}</span>
+            {card.expiryMonth && card.expiryYear ? (
+              <span className="text-xs">
+                Exp {String(card.expiryMonth).padStart(2, "0")}/{String(card.expiryYear).slice(-2)}
+              </span>
+            ) : null}
+          </p>
           <p className="truncate text-xs text-muted-foreground">{card.cardholderName}</p>
         </div>
         <CardActionsMenu card={card} onEdit={onEdit} className="relative z-10 -mt-1 -mr-2" />
@@ -48,7 +56,7 @@ export function CardTile({ card, onEdit }: { card: CardDto; onEdit: () => void }
 
       <div className="mt-4">
         <p className="text-xs text-muted-foreground">Outstanding</p>
-        <Money value={card.outstandingBalance} tone="neutral" className="block text-xl font-semibold tracking-tight" />
+        <Money value={card.outstandingBalance} tone="neutral" owed className="block text-xl font-semibold tracking-tight" />
       </div>
 
       <div className="mt-3 space-y-1.5">
@@ -70,12 +78,12 @@ export function CardTile({ card, onEdit }: { card: CardDto; onEdit: () => void }
         </span>
         {!card.isActive ? (
           <StatusBadge status="inactive" />
-        ) : latest ? (
-          <StatusBadge status={latest.derivedStatus} />
         ) : (
-          <Badge variant="outline" className="font-normal text-muted-foreground">
-            No statement
-          </Badge>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">Bill</span>
+            {/* With a statement the badge follows it; without one, anything still owed counts as unpaid. */}
+            <StatusBadge status={latest ? statementBadge(latest) : card.outstandingBalance > 0 ? "unpaid" : "paid"} />
+          </span>
         )}
       </div>
     </Card>

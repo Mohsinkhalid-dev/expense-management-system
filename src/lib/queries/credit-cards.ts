@@ -6,7 +6,8 @@ import { creditCardPayments, creditCardStatements, creditCards, documents } from
 import type { PaymentMethod } from "@/lib/db/schema";
 import { overdueWhere, sumMoney, upcomingWhere } from "@/lib/db/filters";
 import { getBank } from "@/lib/banks";
-import { addDaysISO, addMonthsClamped, dateForDay, periodFromISO, todayISO } from "@/lib/dates";
+import { CARD_NETWORKS, type CardNetwork } from "@/lib/card-network";
+import { addDaysISO, addMonthsClamped, currentPeriod, dateForDay, monthRange, periodFromISO, todayISO, type Period } from "@/lib/dates";
 import { round2 } from "@/lib/money";
 import { deriveStatus, type DerivedStatus } from "@/lib/status";
 
@@ -17,6 +18,9 @@ export type CardDto = {
   bankShortName: string;
   bankColor: string;
   lastFour: string;
+  cardNetwork: CardNetwork | null;
+  expiryMonth: number | null;
+  expiryYear: number | null;
   cardholderName: string;
   creditLimit: number;
   outstandingBalance: number;
@@ -28,7 +32,13 @@ export type CardDto = {
   nextBillingDate: string;
   nextDueDate: string;
   annualFee: number;
+  annualFeeMonth: number | null;
   marketFeePercent: number;
+  marketAgentName: string | null;
+  rewardPoints: number;
+  pointsUsed: number;
+  pointsRemaining: number;
+  pointsExpiry: string | null;
   isActive: boolean;
   color: string | null;
   notes: string | null;
@@ -40,6 +50,7 @@ export type CardDto = {
     totalDue: number;
     remaining: number;
     derivedStatus: DerivedStatus;
+    paidViaAgent: boolean;
   } | null;
 };
 
@@ -57,6 +68,8 @@ export type StatementDto = {
   paidOn: string | null;
   paidTotal: number;
   remaining: number;
+  /** At least one payment on this statement went through a market agent. */
+  paidViaAgent: boolean;
   notes: string | null;
   document: { id: string; fileName: string; sizeBytes: number; createdAt: string } | null;
 };
@@ -97,6 +110,9 @@ function toCardDto(
     bankShortName: bank.shortName,
     bankColor: bank.color,
     lastFour: c.lastFour,
+    cardNetwork: (CARD_NETWORKS as readonly string[]).includes(c.cardNetwork ?? "") ? (c.cardNetwork as CardNetwork) : null,
+    expiryMonth: c.expiryMonth,
+    expiryYear: c.expiryYear,
     cardholderName: c.cardholderName,
     creditLimit: c.creditLimit,
     outstandingBalance: c.outstandingBalance,
@@ -107,7 +123,13 @@ function toCardDto(
     nextBillingDate: nextOccurrence(c.billingDay, today),
     nextDueDate: nextOccurrence(c.dueDay, today),
     annualFee: c.annualFee,
+    annualFeeMonth: c.annualFeeMonth,
     marketFeePercent: c.marketFeePercent,
+    marketAgentName: c.marketAgentName,
+    rewardPoints: c.rewardPoints,
+    pointsUsed: c.pointsUsed,
+    pointsRemaining: Math.max(0, c.rewardPoints - c.pointsUsed),
+    pointsExpiry: c.pointsExpiry,
     isActive: c.isActive,
     color: c.color,
     notes: c.notes,
@@ -120,6 +142,7 @@ function toCardDto(
           totalDue: latest.totalDue,
           remaining: latest.remaining,
           derivedStatus: latest.derivedStatus,
+          paidViaAgent: latest.paidViaAgent,
         }
       : null,
   };
@@ -127,9 +150,12 @@ function toCardDto(
 
 const paidTotalSql = sql<number>`coalesce((select sum(${creditCardPayments.amount}) from ${creditCardPayments} where ${creditCardPayments.statementId} = ${creditCardStatements.id}), 0)`.mapWith(Number);
 
+const paidViaAgentSql = sql<boolean>`exists(select 1 from ${creditCardPayments} where ${creditCardPayments.statementId} = ${creditCardStatements.id} and ${creditCardPayments.method} = 'market')`;
+
 const statementColumns = {
   s: creditCardStatements,
   paidTotal: paidTotalSql,
+  paidViaAgent: paidViaAgentSql,
   docId: documents.id,
   docName: documents.fileName,
   docSize: documents.sizeBytes,
@@ -139,6 +165,7 @@ const statementColumns = {
 type StatementRow = {
   s: typeof creditCardStatements.$inferSelect;
   paidTotal: number;
+  paidViaAgent: boolean;
   docId: string | null;
   docName: string | null;
   docSize: number | null;
@@ -149,7 +176,7 @@ function documentJoin(userId: string) {
   return and(eq(documents.userId, userId), eq(documents.entityType, "credit_card_statement"), eq(documents.entityId, creditCardStatements.id));
 }
 
-function toStatementDto({ s, paidTotal, docId, docName, docSize, docCreatedAt }: StatementRow, today: string): StatementDto {
+function toStatementDto({ s, paidTotal, paidViaAgent, docId, docName, docSize, docCreatedAt }: StatementRow, today: string): StatementDto {
   return {
     id: s.id,
     cardId: s.cardId,
@@ -164,6 +191,7 @@ function toStatementDto({ s, paidTotal, docId, docName, docSize, docCreatedAt }:
     paidOn: s.paidOn,
     paidTotal,
     remaining: Math.max(0, round2(s.totalDue - paidTotal)),
+    paidViaAgent: Boolean(paidViaAgent),
     notes: s.notes,
     document: docId
       ? { id: docId, fileName: docName!, sizeBytes: docSize!, createdAt: docCreatedAt!.toISOString() }
@@ -232,15 +260,35 @@ export async function listPayments(userId: string, cardId: string): Promise<Card
   }));
 }
 
-export type CardsSummary = { totalOutstanding: number; totalLimit: number; activeCards: number; totalAnnualFees: number };
+export type CardsSummary = {
+  totalOutstanding: number;
+  totalLimit: number;
+  activeCards: number;
+  totalAnnualFees: number;
+  /** Market-agent fees actually paid (all cards) in the period's month and in its year. */
+  agentFeesMonth: number;
+  agentFeesYear: number;
+  /** Card bill amounts settled through market agents (fee excluded), same windows. */
+  agentPaidMonth: number;
+  agentPaidYear: number;
+};
 
-export async function getCardsSummary(userId: string): Promise<CardsSummary> {
+export async function getCardsSummary(userId: string, period: Period = currentPeriod()): Promise<CardsSummary> {
+  const { start, end } = monthRange(period);
+  const yearStart = `${period.year}-01-01`;
+  const yearEnd = `${period.year}-12-31`;
+  const agentSum = (column: typeof creditCardPayments.feeAmount | typeof creditCardPayments.amount, from: string, to: string) =>
+    sql<number>`coalesce((select sum(${column}) from ${creditCardPayments} where ${creditCardPayments.userId} = ${userId} and ${creditCardPayments.method} = 'market' and ${creditCardPayments.paymentDate} between ${from} and ${to}), 0)`.mapWith(Number);
   const [row] = await db
     .select({
       totalOutstanding: sumMoney(creditCards.outstandingBalance),
       totalLimit: sumMoney(creditCards.creditLimit),
       totalAnnualFees: sumMoney(creditCards.annualFee),
       activeCards: sql<number>`count(*)::int`,
+      agentFeesMonth: agentSum(creditCardPayments.feeAmount, start, end),
+      agentFeesYear: agentSum(creditCardPayments.feeAmount, yearStart, yearEnd),
+      agentPaidMonth: agentSum(creditCardPayments.amount, start, end),
+      agentPaidYear: agentSum(creditCardPayments.amount, yearStart, yearEnd),
     })
     .from(creditCards)
     .where(and(eq(creditCards.userId, userId), eq(creditCards.isActive, true)));
@@ -249,6 +297,10 @@ export async function getCardsSummary(userId: string): Promise<CardsSummary> {
     totalLimit: row?.totalLimit ?? 0,
     totalAnnualFees: row?.totalAnnualFees ?? 0,
     activeCards: row?.activeCards ?? 0,
+    agentFeesMonth: row?.agentFeesMonth ?? 0,
+    agentFeesYear: row?.agentFeesYear ?? 0,
+    agentPaidMonth: row?.agentPaidMonth ?? 0,
+    agentPaidYear: row?.agentPaidYear ?? 0,
   };
 }
 

@@ -17,8 +17,12 @@ function readRaw(): Stored | null {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Stored>;
-    if (typeof parsed.date !== "string" || !Array.isArray(parsed.ids)) return null;
-    return { date: parsed.date, ids: parsed.ids.filter((id): id is string => typeof id === "string") };
+    if (typeof parsed.date !== "string" || !Array.isArray(parsed.ids))
+      return null;
+    return {
+      date: parsed.date,
+      ids: parsed.ids.filter((id): id is string => typeof id === "string"),
+    };
   } catch {
     return null;
   }
@@ -34,7 +38,10 @@ export function loadDismissedToday(today: string): Set<string> {
 export function saveDismissed(today: string, ids: Set<string>): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: today, ids: [...ids] } satisfies Stored));
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ date: today, ids: [...ids] } satisfies Stored),
+    );
   } catch {
     // Storage full or blocked (e.g. private browsing) — dismissals just won't survive a reload.
   }

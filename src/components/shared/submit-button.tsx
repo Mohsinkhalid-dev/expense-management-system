@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 /**
- * Submit button that also blocks synchronous repeat clicks (triple-tap, scripted clicks)
- * before React has re-rendered with `pending`. The lock clears when the pending transition
- * ends, or after 400 ms if the submit never became pending (e.g. client-side validation failed).
+ * Submit button that ignores synchronous repeat clicks (triple-tap, scripted clicks) until the
+ * pending transition ends — or for 400 ms if the submit never became pending (client-side
+ * validation failed). The guard is a ref, never a `disabled` flip inside the click handler:
+ * some Chrome builds cancel a form submission when the submit button is disabled before the
+ * click's default action runs, which made every "Add" silently do nothing.
  */
 export function SubmitButton({
   pending = false,
@@ -17,37 +19,35 @@ export function SubmitButton({
   ...props
 }: React.ComponentProps<typeof Button> & { pending?: boolean }) {
   const lockRef = useRef(false);
-  const sawPending = useRef(false);
-  const [locked, setLocked] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!locked) return;
     if (pending) {
-      sawPending.current = true;
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
       return;
     }
-    const t = setTimeout(
-      () => {
-        lockRef.current = false;
-        sawPending.current = false;
-        setLocked(false);
-      },
-      sawPending.current ? 0 : 400,
-    );
-    return () => clearTimeout(t);
-  }, [locked, pending]);
+    lockRef.current = false;
+  }, [pending]);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
 
   return (
     <Button
       type="submit"
-      disabled={pending || locked || disabled}
+      disabled={pending || disabled}
+      aria-busy={pending || undefined}
       onClick={(e) => {
         if (lockRef.current) {
           e.preventDefault();
           return;
         }
         lockRef.current = true;
-        setLocked(true);
+        timerRef.current = setTimeout(() => {
+          lockRef.current = false;
+        }, 400);
         onClick?.(e);
       }}
       {...props}

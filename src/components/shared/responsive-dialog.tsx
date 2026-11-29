@@ -58,7 +58,8 @@ export function ResponsiveDialog({
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
-          {footer ? <DialogFooter className="border-t px-6 py-4">{footer}</DialogFooter> : null}
+          {/* The base footer pulls itself out of the default p-4 padding with negative margins; this content has p-0, so neutralise them or the footer renders as a detached strip below the dialog. */}
+          {footer ? <DialogFooter className="mx-0 mb-0 border-t px-6 py-4">{footer}</DialogFooter> : null}
         </DialogContent>
       </Dialog>
     );

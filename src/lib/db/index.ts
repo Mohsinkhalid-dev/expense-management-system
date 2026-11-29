@@ -18,12 +18,15 @@ function createDatabase(): Database {
   // statement_timeout — the "login takes minutes" symptom. Pool of 10 so the dashboard's queries
   // run in a single batch; idle connections are kept for 10 minutes because a cold connect to the
   // pooler costs ~0.5s and the transaction pooler holds no database backend for an idle client.
+  // Supabase's transaction pooler allows 200 client connections per project. A long-lived dev
+  // server can hold a generous pool, but every serverless instance that spins up adds its own
+  // pool and frozen instances keep theirs open — 15 per instance exhausted the limit within
+  // minutes (EMAXCONN, every query failing). Serverless gets a small pool that lets go quickly.
+  const serverless = Boolean(process.env.VERCEL);
   const pool = new Pool({
     connectionString: url,
-    // The dashboard fans out ~11 statements (layout + page) in one wave; keep headroom for a
-    // prefetch landing at the same time. Client connections to the transaction pooler are cheap.
-    max: 15,
-    idleTimeoutMillis: 600_000,
+    max: serverless ? 4 : 15,
+    idleTimeoutMillis: serverless ? 20_000 : 600_000,
     connectionTimeoutMillis: 10_000,
     // A laptop's idle sockets die silently (sleep, Wi-Fi/NAT change, pooler-side drop): keepAlive
     // lets the kernel notice so pg evicts the client, and query_timeout turns a query that still
@@ -58,10 +61,11 @@ export const db: Database = new Proxy({} as Database, {
  * start, and while a sign-in waits on the Auth API) so the first protected page never pays the
  * ~0.5s cold connect itself. Never throws; a failure just means the first query connects.
  */
-export async function warmPool(n = 12): Promise<void> {
+export async function warmPool(n?: number): Promise<void> {
   try {
     const pool = getDatabase().$client;
-    await Promise.allSettled(Array.from({ length: n }, () => pool.connect().then((client) => client.release())));
+    const count = Math.min(n ?? (process.env.VERCEL ? 2 : 10), pool.options.max ?? 4);
+    await Promise.allSettled(Array.from({ length: count }, () => pool.connect().then((client) => client.release())));
   } catch (error) {
     console.error("[db] warm-up failed:", error instanceof Error ? error.message : "unknown error");
   }

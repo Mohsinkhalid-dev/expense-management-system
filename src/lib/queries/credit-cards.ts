@@ -7,7 +7,7 @@ import type { PaymentMethod } from "@/lib/db/schema";
 import { overdueWhere, sumMoney, upcomingWhere } from "@/lib/db/filters";
 import { getBank } from "@/lib/banks";
 import { CARD_NETWORKS, type CardNetwork } from "@/lib/card-network";
-import { addDaysISO, addMonthsClamped, currentPeriod, dateForDay, monthRange, periodFromISO, todayISO, type Period } from "@/lib/dates";
+import { addDaysISO, addMonthsClamped, currentPeriod, dateForDay, monthRange, nextDayAfter, periodFromISO, todayISO, type Period } from "@/lib/dates";
 import { round2 } from "@/lib/money";
 import { deriveStatus, type DerivedStatus } from "@/lib/status";
 
@@ -103,6 +103,7 @@ function toCardDto(
 ): CardDto {
   const bank = getBank(c.bankCode);
   const available = Math.max(0, round2(c.creditLimit - c.outstandingBalance));
+  const nextBillingDate = nextOccurrence(c.billingDay, today);
   return {
     id: c.id,
     bankCode: c.bankCode,
@@ -120,8 +121,15 @@ function toCardDto(
     utilisationPct: c.creditLimit > 0 ? round2((c.outstandingBalance / c.creditLimit) * 100) : 0,
     billingDay: c.billingDay,
     dueDay: c.dueDay,
-    nextBillingDate: nextOccurrence(c.billingDay, today),
-    nextDueDate: nextOccurrence(c.dueDay, today),
+    nextBillingDate,
+    // The due day belongs to a statement, not to today: a card billed on the 18th and due on
+    // the 6th is due the 6th *after* its next statement. Anchoring on today would report the
+    // 6th of the month the statement has not been issued in yet. An unpaid statement already
+    // carries the real date, so it wins.
+    nextDueDate:
+      latest && latest.derivedStatus !== "paid"
+        ? latest.dueDate
+        : nextDayAfter(nextBillingDate, c.dueDay),
     annualFee: c.annualFee,
     annualFeeMonth: c.annualFeeMonth,
     marketFeePercent: c.marketFeePercent,

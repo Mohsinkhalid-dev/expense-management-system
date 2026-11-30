@@ -13,7 +13,7 @@ import type { CardDto } from "@/lib/queries/credit-cards";
 import { BANKS } from "@/lib/banks";
 import { cardDigits, detectCardNetwork, formatCardNumber, isValidCardNumber, lastFourOf } from "@/lib/card-network";
 import { CardNetworkIcon } from "@/components/shared/card-network-icon";
-import { MONTH_NAMES, addMonthsClamped, currentPeriod, dateForDay, daysUntil, isValidISODate } from "@/lib/dates";
+import { MONTH_NAMES, currentPeriod, dateForDay, daysUntil, isValidISODate, nextDayAfter, todayISO } from "@/lib/dates";
 import { formatMoney, percentOf } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { ResponsiveDialog } from "@/components/shared/responsive-dialog";
@@ -566,11 +566,12 @@ function fromCard(card: CardDto): CardFormInput {
   };
 }
 
-/** Calendar dates for an existing card's billing/due days: this month's statement, the due date that follows it. */
+/** Calendar dates for an existing card's billing/due days: the statement that is coming up next, and the due date that follows it. */
 function datesFromDays(billingDay: number, dueDay: number): { billing: string; due: string } {
-  const billing = dateForDay(currentPeriod(), billingDay);
-  const due = dueDay >= billingDay ? dateForDay(currentPeriod(), dueDay) : addMonthsClamped(billing, 1, dueDay);
-  return { billing, due };
+  const today = todayISO();
+  const thisMonth = dateForDay(currentPeriod(), billingDay);
+  const billing = thisMonth >= today ? thisMonth : nextDayAfter(today, billingDay);
+  return { billing, due: nextDayAfter(billing, dueDay) };
 }
 
 /** A titled group of fields; children lay out two per row on sm+ (use `sm:col-span-2` for full width). */

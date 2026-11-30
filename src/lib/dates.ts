@@ -153,6 +153,16 @@ export function addMonthsClamped(iso: string, n: number, day: number): string {
   );
 }
 
+/**
+ * First date strictly after `from` whose day-of-month is `day` (clamped for short months).
+ * Used to hang a payment due date off its statement date: with a statement on the 18th and a
+ * due day of 6, the due date is the 6th of the *following* month, not the 6th already gone.
+ */
+export function nextDayAfter(iso: string, day: number): string {
+  const sameMonth = dateForDay(periodFromISO(iso), day);
+  return sameMonth > iso ? sameMonth : addMonthsClamped(iso, 1, day);
+}
+
 /** Day-of-month of `iso`, but 31 when `iso` is the last day of its month (so "end of month" survives copying). */
 export function dayOfMonthOrEnd(iso: string): number {
   const d = parseISO(iso);

@@ -7,6 +7,7 @@ import {
   daysUntil,
   dueLabel,
   monthRange,
+  nextDayAfter,
   parsePeriod,
   shiftPeriod,
 } from "@/lib/dates";
@@ -56,6 +57,20 @@ describe("dates", () => {
     expect(dueLabel("2026-11-29", "2026-11-28")).toBe("Due tomorrow");
     expect(dueLabel("2026-11-25", "2026-11-28")).toBe("3 days overdue");
     expect(addDaysISO("2026-11-28", 3)).toBe("2026-12-01");
+  });
+});
+
+describe("statement cycle", () => {
+  it("hangs the due day off the statement date, not the calendar month", () => {
+    // Statement on the 18th, payment due on the 6th: the 6th of that month is already gone,
+    // so the due date is the 6th of the month after the statement.
+    expect(nextDayAfter("2026-12-18", 6)).toBe("2027-01-06");
+    // A due day later in the month than the statement day stays in the statement's own month.
+    expect(nextDayAfter("2026-12-04", 24)).toBe("2026-12-24");
+    // The statement day itself never counts as its own due date.
+    expect(nextDayAfter("2026-12-06", 6)).toBe("2027-01-06");
+    // Short months clamp rather than spilling into the next one.
+    expect(nextDayAfter("2027-01-31", 31)).toBe("2027-02-28");
   });
 });
 

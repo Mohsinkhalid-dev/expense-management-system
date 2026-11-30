@@ -251,7 +251,9 @@ export function CardDialog({
             />
             <div data-slot="form-item" className="grid content-start gap-2">
               <span className="text-sm font-medium">Card expiry</span>
-              <div className="grid grid-cols-2 gap-2">
+              {/* The month reads "11 · November"; the year only ever shows four digits, so an
+                  even split would truncate the month while leaving the year half empty. */}
+              <div className="grid grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-2">
                 <FormField
                   control={form.control}
                   name="expiryMonth"

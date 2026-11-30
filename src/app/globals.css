@@ -214,6 +214,16 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  /* A date field opens a picker rather than taking free text, so the whole control — and its
+     calendar icon — reads as clickable instead of showing a text caret. */
+  input[type="date"]:not(:disabled),
+  input[type="month"]:not(:disabled) {
+    cursor: pointer;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="month"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
   /* Opaque 2px focus ring (≥ 3:1) for keyboard navigation on controls */
   :where(button, a, [role="button"], [role="menuitem"], [role="option"], [tabindex]):focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;

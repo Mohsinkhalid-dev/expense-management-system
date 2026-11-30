@@ -235,13 +235,45 @@
   }
 }
 
+/* Switches, checkboxes and radios are drawn at a fixed small size (a 32x18 pill, a 16px box);
+   stretching the control itself turns them into blobs, so the hit area is an invisible ::after
+   overlay instead: the components' own after:-inset-* expansion (12px sideways, 8px vertically)
+   with a 36px floor, raised to 44px on coarse pointers below (DESIGN §2.7). Unlayered, so it
+   overrides those after:-inset-* utilities. */
+:where([role="switch"], [role="checkbox"], [role="radio"]) {
+  position: relative;
+}
+[role="switch"]::after,
+[role="checkbox"]::after,
+[role="radio"]::after {
+  content: "";
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: max(100% + 1.5rem, 2.25rem);
+  height: max(100% + 1rem, 2.25rem);
+  transform: translate(-50%, -50%);
+}
+
 /* Touch devices get 44px targets regardless of viewport width (DESIGN §2.7) */
 @media (pointer: coarse) {
-  :where(button, a[role="button"], [data-slot="button"], [role="menuitem"], [role="option"], [role="tab"], input, select, textarea, [data-slot="select-trigger"]) {
+  :where(button, a[role="button"], [data-slot="button"], [role="menuitem"], [role="option"], [role="tab"], input, select, textarea, [data-slot="select-trigger"]):not([role="switch"], [role="checkbox"], [role="radio"]) {
     min-height: 2.75rem;
   }
-  :where(button, a[role="button"], [role="menuitem"]) {
+  :where(button, a[role="button"], [role="menuitem"]):not([role="switch"], [role="checkbox"], [role="radio"]) {
     min-width: 2.75rem;
+  }
+  [role="switch"]::after,
+  [role="checkbox"]::after,
+  [role="radio"]::after {
+    width: max(100% + 1.5rem, 2.75rem);
+    height: max(100% + 1rem, 2.75rem);
+  }
+  /* A tab list is a fixed 32px track with 3px padding, so a 44px trigger would hang out of it
+     (the active pill spilling past the track). The track grows to fit the trigger instead. */
+  :where([data-slot="tabs-list"]) {
+    min-height: calc(2.75rem + 6px);
   }
   /* Small text links opt in to a 44px hit area with .touch-link */
   .touch-link {

@@ -252,6 +252,11 @@ appears, it just does not travel.
   the same ring on the card.
 - Hit targets: `@media (pointer: coarse)` → buttons, inputs, selects, chips, nav items, icon
   buttons and row-menu triggers are `min-h-11 min-w-11` (44px). Fine pointers: 36px minimum.
+  Switches, checkboxes and radios are the exception: they are drawn at a fixed small size (a
+  32×18 pill, a 16px box), so the min sizes are **not** applied to them — stretching them makes
+  blobs. They keep their size and get their target from a centred invisible `::after` overlay
+  instead: the primitives' own `after:-inset-*` expansion (12px sideways, 8px vertically) with a
+  36px floor on fine pointers, raised to 44px on coarse ones.
 - Every input has a visible `<Label htmlFor>`; helper and error text are linked with
   `aria-describedby`; invalid fields set `aria-invalid="true"` (shadcn `FormField` does this).
 - Live regions: sonner toasts (`aria-live="polite"`); form error summary uses `role="alert"`.
@@ -328,6 +333,10 @@ Component `PageHeader { title, description?, backHref?, breadcrumbs?, actions?, 
   The `filter` (MonthPicker) renders as a **full-width row directly below the header** (§3.4),
   not inside it. The primary create action is **not** in the header on mobile; it is the FAB
   (§3.5).
+  As built, `actions` stack under the title as their own full-width row instead: a lone action
+  (the MonthPicker on `/dashboard`) is **centred** (§7, 380px row), and otherwise the last one —
+  always the primary "Add …" button — sits at the **right end** of its row, including when it has
+  wrapped onto a line of its own.
 - **≥ 768px:** not sticky; `flex items-start justify-between gap-4 mb-6`. Left: optional
   `Breadcrumb` (`text-sm`, muted, separator `/`) above title `text-2xl font-semibold
   tracking-tight` and description `text-sm text-muted-foreground mt-1`. Right: `filter` then

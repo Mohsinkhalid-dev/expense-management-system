@@ -17,7 +17,14 @@ export function PageHeader({
         <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{title}</h1>
         {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        // Below md the actions sit on their own full-width row: a lone action (the month picker
+        // on /dashboard) centres, otherwise the last one — always the primary "Add …" button —
+        // goes to the right end of its row, even when it has wrapped onto a line of its own.
+        <div className="flex flex-wrap items-center gap-2 max-md:has-[>:only-child]:justify-center max-md:[&>:last-child:not(:only-child)]:ml-auto">
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }

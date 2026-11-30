@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local embedded Postgres data (tests / offline dev)
 .local-pg/
+
+# database backups (contain real financial data — never commit)
+/backups/

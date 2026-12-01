@@ -57,3 +57,13 @@ export function isValidCardNumber(input: string): boolean {
 export function lastFourOf(input: string): string {
   return cardDigits(input).slice(-4);
 }
+
+/**
+ * What the card-number field accepts. Only the last four digits are ever stored, so four on
+ * their own are enough; a full number is still run through Luhn so a mistyped or mispasted one
+ * is caught. Anything in between is neither, and is rejected.
+ */
+export function isValidCardEntry(input: string): boolean {
+  const d = cardDigits(input);
+  return d.length === 4 || isValidCardNumber(d);
+}

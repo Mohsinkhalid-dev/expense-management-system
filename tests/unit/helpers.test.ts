@@ -154,4 +154,20 @@ describe("card network", () => {
     expect(lastFourOf("4111 1111 1111 1111")).toBe("1111");
     expect(formatCardNumber("5555555555554444")).toBe("5555 5555 5555 4444");
   });
+
+  it("accepts four digits on their own, or a whole valid number", async () => {
+    const { isValidCardEntry, lastFourOf } = await import("@/lib/card-network");
+    // Only the last four are stored, so four digits are a complete answer.
+    expect(isValidCardEntry("1736")).toBe(true);
+    expect(isValidCardEntry("0000")).toBe(true);
+    expect(lastFourOf("1736")).toBe("1736");
+    // A full number still has to pass Luhn.
+    expect(isValidCardEntry("4111 1111 1111 1111")).toBe(true);
+    expect(isValidCardEntry("4111111111111112")).toBe(false);
+    // Neither one nor the other.
+    expect(isValidCardEntry("173")).toBe(false);
+    expect(isValidCardEntry("17365")).toBe(false);
+    expect(isValidCardEntry("411111111111")).toBe(false);
+    expect(isValidCardEntry("")).toBe(false);
+  });
 });

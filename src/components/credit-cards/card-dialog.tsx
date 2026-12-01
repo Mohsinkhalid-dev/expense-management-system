@@ -11,7 +11,7 @@ import { createCard, updateCard } from "@/lib/actions/credit-cards";
 import { creditCardFieldsSchema, type CreditCardValues } from "@/lib/validations/credit-cards";
 import type { CardDto } from "@/lib/queries/credit-cards";
 import { BANKS } from "@/lib/banks";
-import { cardDigits, detectCardNetwork, formatCardNumber, isValidCardNumber, lastFourOf } from "@/lib/card-network";
+import { CARD_NETWORKS, CARD_NETWORK_LABEL, cardDigits, detectCardNetwork, formatCardNumber, isValidCardEntry, lastFourOf } from "@/lib/card-network";
 import { CardNetworkIcon } from "@/components/shared/card-network-icon";
 import { MONTH_NAMES, currentPeriod, dateForDay, daysUntil, isValidISODate, nextDayAfter, todayISO } from "@/lib/dates";
 import { formatMoney, percentOf } from "@/lib/money";
@@ -34,7 +34,7 @@ import { applyFieldErrors } from "@/lib/forms";
  * user types. The number is reduced to last-four + network in onSubmit and never leaves the browser.
  */
 const cardFormSchema = creditCardFieldsSchema
-  .omit({ lastFour: true, cardNetwork: true })
+  .omit({ lastFour: true })
   .extend({ cardNumber: z.string() });
 type CardFormInput = z.input<typeof cardFormSchema>;
 type CardFormValues = z.output<typeof cardFormSchema>;
@@ -92,12 +92,19 @@ export function CardDialog({
     const digits = cardDigits(cardNumber);
     let identity: Pick<CreditCardValues, "lastFour" | "cardNetwork">;
     if (digits.length === 0 && initial) {
-      identity = { lastFour: initial.lastFour, cardNetwork: initial.cardNetwork };
-    } else if (!isValidCardNumber(digits)) {
-      form.setError("cardNumber", { message: digits.length < 13 ? "Enter the full card number" : "That card number is not valid — check the digits" });
+      identity = { lastFour: initial.lastFour, cardNetwork: values.cardNetwork ?? null };
+    } else if (!isValidCardEntry(digits)) {
+      form.setError("cardNumber", {
+        message:
+          digits.length < 4
+            ? "Enter the last 4 digits"
+            : digits.length < 13
+              ? "Enter the last 4 digits on their own, or the full card number"
+              : "That card number is not valid — check the digits",
+      });
       return;
     } else {
-      identity = { lastFour: lastFourOf(digits), cardNetwork: detectCardNetwork(digits) ?? "other" };
+      identity = { lastFour: lastFourOf(digits), cardNetwork: values.cardNetwork ?? null };
     }
     const payload: CreditCardValues = { ...rest, ...identity };
     startTransition(async () => {
@@ -116,7 +123,7 @@ export function CardDialog({
   const bankCode = useWatch({ control: form.control, name: "bankCode" });
   const cardNumber = useWatch({ control: form.control, name: "cardNumber" }) ?? "";
   const typedDigits = cardDigits(cardNumber);
-  const network = typedDigits ? detectCardNetwork(typedDigits) : (initial?.cardNetwork ?? null);
+  const network = useWatch({ control: form.control, name: "cardNetwork" }) ?? null;
   const lastFour = typedDigits.length >= 4 ? lastFourOf(typedDigits) : typedDigits ? "" : (initial?.lastFour ?? "");
   const outstanding = useWatch({ control: form.control, name: "outstandingBalance" });
   const feePercent = useWatch({ control: form.control, name: "marketFeePercent" });
@@ -209,18 +216,27 @@ export function CardDialog({
               control={form.control}
               name="cardNumber"
               render={({ field }) => (
-                <FormItem className="sm:col-span-2">
-                  <FormLabel>Card number</FormLabel>
+                <FormItem>
+                  <FormLabel>Last 4 digits</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Input
                         inputMode="numeric"
                         autoComplete="off"
-                        placeholder={initial ? `•••• •••• •••• ${initial.lastFour} (type a new number to change)` : "1234 5678 9012 3456"}
+                        placeholder={initial ? `•••• ${initial.lastFour} (type to change)` : "1736 — or the full number"}
                         className="pr-14 tabular-nums"
                         {...field}
                         value={formatCardNumber(field.value ?? "")}
-                        onChange={(e) => field.onChange(cardDigits(e.target.value))}
+                        onChange={(e) => {
+                          const digits = cardDigits(e.target.value);
+                          field.onChange(digits);
+                          // Four digits are the last four, whose leading digits say nothing about
+                          // the network — only a longer entry is a real prefix to detect from.
+                          if (digits.length > 4) {
+                            const detected = detectCardNetwork(digits);
+                            if (detected) form.setValue("cardNetwork", detected, { shouldDirty: true });
+                          }
+                        }}
                       />
                       <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center" aria-hidden>
                         <CardNetworkIcon network={network} />
@@ -228,9 +244,29 @@ export function CardDialog({
                     </div>
                   </FormControl>
                   <FormDescription>
-                    {network === "visa" ? "Visa" : network === "mastercard" ? "Mastercard" : "Visa / Mastercard is detected as you type"} · only the last 4
-                    digits are saved.
+                    The last 4 digits are all that is saved. Type the full number instead and it is
+                    checked and reduced to its last 4 here in the browser.
                   </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="cardNetwork"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Network</FormLabel>
+                  <FormControl>
+                    <SearchableSelect
+                      value={field.value ?? ""}
+                      onValueChange={(v) => field.onChange(v || null)}
+                      placeholder="Select"
+                      searchable={false}
+                      options={CARD_NETWORKS.map((n) => ({ value: n, label: CARD_NETWORK_LABEL[n], icon: <CardNetworkIcon network={n} /> }))}
+                    />
+                  </FormControl>
+                  <FormDescription>Detected from a full number; pick it yourself when you enter only the last 4.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -525,6 +561,7 @@ function blankValues(cardholderName?: string): CardFormInput {
   return {
     bankCode: "",
     cardNumber: "",
+    cardNetwork: null,
     expiryMonth: Number.NaN,
     expiryYear: Number.NaN,
     cardholderName: cardholderName ?? "",
@@ -548,6 +585,7 @@ function fromCard(card: CardDto): CardFormInput {
   return {
     bankCode: card.bankCode,
     cardNumber: "",
+    cardNetwork: card.cardNetwork,
     expiryMonth: card.expiryMonth ?? Number.NaN,
     expiryYear: card.expiryYear ?? Number.NaN,
     cardholderName: card.cardholderName,

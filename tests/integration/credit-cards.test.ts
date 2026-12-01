@@ -45,6 +45,16 @@ describe("credit cards", () => {
     expect((await createCard({ ...cardInput, bankCode: "unknown-bank" })).ok).toBe(false);
   });
 
+  it("accepts a balance above the credit limit", async () => {
+    // Over-limit fees, interest and the annual fee all post on top of the limit, so the owed
+    // balance is deliberately uncapped; utilisation then reads above 100% and availability 0.
+    const { id } = await makeCard({ creditLimit: 300000, outstandingBalance: 329000 });
+    const card = await getCard(TEST_USER_ID, id);
+    expect(card).toMatchObject({ outstandingBalance: 329000, availableCredit: 0, utilisationPct: 109.67 });
+    expectOk(await updateCard(id, { ...cardInput, creditLimit: 300000, outstandingBalance: 450000 }));
+    expect((await getCard(TEST_USER_ID, id))!.outstandingBalance).toBe(450000);
+  });
+
   it("computes utilisation, availability and next dates", async () => {
     const { id } = await makeCard();
     const card = await getCard(TEST_USER_ID, id, "2026-11-28");

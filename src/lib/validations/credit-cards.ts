@@ -59,7 +59,7 @@ export const creditCardFieldsSchema = z.object({
   isActive: z.boolean(),
   notes: optionalText(1000),
 });
-export const creditCardInputSchema = creditCardFieldsSchema.check(withinCreditLimit).check(pointsUsedWithinEarned);
+export const creditCardInputSchema = creditCardFieldsSchema.check(pointsUsedWithinEarned);
 
 export function pointsUsedWithinEarned(ctx: z.core.ParsePayload<{ rewardPoints: number; pointsUsed: number }>) {
   const { rewardPoints, pointsUsed } = ctx.value;
@@ -69,15 +69,12 @@ export function pointsUsedWithinEarned(ctx: z.core.ParsePayload<{ rewardPoints: 
 }
 export type CreditCardInput = z.input<typeof creditCardInputSchema>;
 
-export const OVER_LIMIT_MESSAGE = "Outstanding balance cannot exceed the credit limit (100%).";
-
-/** Utilisation is capped at 100%: the balance owed can never be more than the card's limit. */
-export function withinCreditLimit(ctx: z.core.ParsePayload<{ creditLimit: number; outstandingBalance: number }>) {
-  const { creditLimit, outstandingBalance } = ctx.value;
-  if (Number.isFinite(creditLimit) && Number.isFinite(outstandingBalance) && outstandingBalance > creditLimit) {
-    ctx.issues.push({ code: "custom", message: OVER_LIMIT_MESSAGE, path: ["outstandingBalance"], input: ctx.value });
-  }
-}
+/*
+ * The balance owed is deliberately not capped at the credit limit: over-limit fees, interest and
+ * the annual fee all post on top of the limit, and a bank may grant an over-limit facility. The
+ * same is already true of a statement, which sets the balance from its own total due. Utilisation
+ * therefore reports above 100% and the bar clamps only visually.
+ */
 export type CreditCardValues = z.output<typeof creditCardInputSchema>;
 
 export const statementInputSchema = z.object({

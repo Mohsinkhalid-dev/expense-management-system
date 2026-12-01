@@ -58,8 +58,9 @@ export function ordinal(day: number): string {
 }
 
 /**
- * Real utilisation, which may exceed 100% (US4.2 AC2). The DTO's `utilisationPct` is capped at
- * 100 by the query, so the bar uses the DTO value and the caption uses this one.
+ * Real utilisation, which may exceed 100% (US4.2 AC2) — fees and interest post on top of the
+ * limit, so the balance owed is not capped at it. The caption shows this number; the bar clamps
+ * its fill at 100% on its own.
  */
 export function utilisationPercent(card: Pick<CardDto, "creditLimit" | "outstandingBalance">): number {
   return card.creditLimit > 0 ? round2((card.outstandingBalance / card.creditLimit) * 100) : 0;

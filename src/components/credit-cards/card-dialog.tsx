@@ -8,7 +8,7 @@ import { z } from "zod";
 import { CreditCard } from "lucide-react";
 import { toast } from "sonner";
 import { createCard, updateCard } from "@/lib/actions/credit-cards";
-import { creditCardFieldsSchema, withinCreditLimit, type CreditCardValues } from "@/lib/validations/credit-cards";
+import { creditCardFieldsSchema, type CreditCardValues } from "@/lib/validations/credit-cards";
 import type { CardDto } from "@/lib/queries/credit-cards";
 import { BANKS } from "@/lib/banks";
 import { cardDigits, detectCardNetwork, formatCardNumber, isValidCardNumber, lastFourOf } from "@/lib/card-network";
@@ -35,8 +35,7 @@ import { applyFieldErrors } from "@/lib/forms";
  */
 const cardFormSchema = creditCardFieldsSchema
   .omit({ lastFour: true, cardNetwork: true })
-  .extend({ cardNumber: z.string() })
-  .check(withinCreditLimit);
+  .extend({ cardNumber: z.string() });
 type CardFormInput = z.input<typeof cardFormSchema>;
 type CardFormValues = z.output<typeof cardFormSchema>;
 
@@ -316,7 +315,7 @@ export function CardDialog({
                   <FormControl>
                     <MoneyInput value={field.value} onChange={field.onChange} onBlur={field.onBlur} ref={field.ref} placeholder="0" />
                   </FormControl>
-                  <FormDescription>What you currently owe (never more than the limit).</FormDescription>
+                  <FormDescription>What you currently owe. Fees and interest can take this past the limit.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
